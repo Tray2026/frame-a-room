@@ -3,28 +3,30 @@ import * as THREE from 'three';
 import { I, baseMat, box, merge, strut, sheet, sideSheet, holed } from './world.js';
 export const HOLE = [-22.5, 22.5, 36.875, 84.875]; // window rough opening
 const Y1 = 94.125, D = -3.5, B = -120;
-const ORDER = { frame: 0, truss: 0, roof: 0, osb: 1, wrap: 2, window: 2.6, siding: 3, insul: -1, drywall: -2 };
-const FADE = { osb: .1, roof: .13, wrap: .1, siding: .13, insul: .28, drywall: .12, window: .55 };
+// Layers: `out` or `up` is the pull-apart order, `fade` the X-ray opacity.
+export const houseLayers = { frame: {}, truss: {}, roof: { fade: .13 }, osb: { out: 1, fade: .1 }, wrap: { out: 2, fade: .1 }, window: { out: 2.6, fade: .55 }, siding: { out: 3, fade: .13 }, insul: { out: -1, fade: .28 }, drywall: { out: -2, fade: .12 } };
 export class Building {
-  constructor(scene) {
-    this.scene = scene; this.root = new THREE.Group(); scene.add(this.root);
+  constructor(scene, cfg) {
+    this.scene = scene; this.padMat = baseMat.none; this.root = new THREE.Group(); scene.add(this.root);
     this.shear = new THREE.Group(); this.shear.matrixAutoUpdate = false; this.root.add(this.shear);
-    this.reset();
+    this.clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 99); this.reset(cfg);
   }
-  reset() {
+  reset(cfg = this.cfg) {
+    this.cfg = cfg; this.clip.set(new THREE.Vector3(0, -1, 0), 99);
     for (const g of [this.shear, this.root]) for (const c of [...g.children]) if (c !== this.shear) { g.remove(c); c.traverse(o => o.geometry?.dispose()); }
     this.L = {}; this.xray = 0; this.explode = 0;
-    for (const k in ORDER) { const front = new THREE.Group(), rest = new THREE.Group(); (k === 'frame' || k === 'osb' ? this.shear : this.root).add(front, rest); this.L[k] = { front, rest, mats: {} }; }
+    for (const k in this.cfg) { const front = new THREE.Group(), rest = new THREE.Group(); (k === 'frame' || k === 'osb' ? this.shear : this.root).add(front, rest); this.L[k] = { front, rest, mats: {} }; }
     this.setShear(0);
   }
-  mat(layer, name) { const m = this.L[layer].mats; if (!m[name]) { m[name] = baseMat[name].clone(); m[name].userData.o = m[name].opacity; } return m[name]; }
+  mat(layer, name) { const m = this.L[layer].mats; if (!m[name]) { m[name] = baseMat[name].clone(); m[name].userData.o = m[name].opacity; if (this.cfg[layer].clip) m[name].clippingPlanes = [this.clip]; } return m[name]; }
   setShear(k) { this.shear.matrix.set(1, k, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); this.shear.matrixWorldNeedsUpdate = true; }
   setXray(v) {
     this.xray = v;
-    for (const k in FADE) for (const m of Object.values(this.L[k].mats)) { const o = m.userData.o; m.opacity = o + (Math.min(o, FADE[k]) - o) * v; const t = m.opacity < .99; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.depthWrite = !t; }
-    for (const k in FADE) for (const g of [this.L[k].front, this.L[k].rest]) for (const m of g.children) m.castShadow = v < .5;
+    for (const k in this.cfg) if (this.cfg[k].fade) for (const m of Object.values(this.L[k].mats)) { const o = m.userData.o; m.opacity = o + (Math.min(o, this.cfg[k].fade) - o) * v; const t = m.opacity < .99; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.depthWrite = !t; }
+    for (const k in this.cfg) if (this.cfg[k].fade) for (const g of [this.L[k].front, this.L[k].rest]) for (const m of g.children) m.castShadow = v < .5;
   }
-  setExplode(v) { this.explode = v; for (const k in ORDER) this.L[k].front.position.z = ORDER[k] * .34 * v; }
+  setExplode(v) { this.explode = v; for (const k in this.cfg) { const c = this.cfg[k]; this.L[k].front.position[c.up ? 'y' : 'z'] = (c.up || c.out || 0) * .34 * v; } }
+  remove(part) { for (const m of this.meshes()) if (m.userData.part === part) { m.removeFromParent(); m.geometry.dispose(); } }
   add(layer, geo, mat, part, front = true) {
     const m = new THREE.Mesh(geo, this.mat(layer, mat)); m.castShadow = m.receiveShadow = true; m.userData = { part, layer };
     this.L[layer][front ? 'front' : 'rest'].add(m); return m;

@@ -1,7 +1,7 @@
 // The lesson. Each step is one action; `why` is the takeaway shown after it.
 import { G, crew } from './building.js';
 const p = (layer, mat, part) => ({ layer, mat, part });
-export const steps = [
+export const framing = [
   { t: 'Build a room', b: 'You are framing one wall of a 12 × 10 ft room, then watching how its layers work together. Pick the right piece from the table and set it on the glowing outline.', how: true, btn: 'Start building' },
   { t: 'Bottom plate', b: 'The first board sits directly on the concrete slab. Which board goes down?', ...p('frame', 'treated', 'bottom plate'), slots: [{ g: G.plate }],
     opts: [{ l: 'Plain 2×4', bar: [1.5, 3.5, 'stud'], no: 'Plain lumber soaks up moisture from the concrete and rots. Look for the greenish, treated board.' }, { l: 'Pressure-treated 2×4', bar: [1.5, 3.5, 'treated'], ok: 1 }],
@@ -42,7 +42,7 @@ export const steps = [
   { t: 'Window', b: 'Set the window in the opening you framed.', ...p('window', 'trim', 'window'), slots: [{ g: G.window }], opts: [{ l: 'Window unit', mini: 'window', ok: 1 }], crew: crew.glass,
     why: 'The rough opening is slightly larger than the window, so you can shim it level and square.' },
   { t: 'Flashing order', b: 'Flashing tape seals around the window. Which strip goes on last?', quiz: [['Bottom', 0, 'Bottom goes first, so everything above can lap over it.'], ['Sides', 0, 'Sides go second. One more strip has to lap over them.'], ['Top', 1]], why: 'Bottom, sides, then top. Each piece laps over the one below, so water always runs out and never behind.' },
-  { t: 'Siding', b: 'Place the first siding board. Where do you start?', ...p('siding', 'siding', 'siding'), slots: [{ g: G.lap, l: 'Bottom', ok: 1 }, { g: () => { const g = G.lap(); g.translate(0, 88 * .0254, 0); return g; }, l: 'Top', no: 'Starting at the top would leave every lap open to the rain. Work from the bottom up.' }],
+  { t: 'Siding', pickY: 1, b: 'Place the first siding board. Where do you start?', ...p('siding', 'siding', 'siding'), slots: [{ g: G.lap, l: 'Bottom', lp: [-47, 3, 5], ok: 1 }, { g: () => { const g = G.lap(); g.translate(0, 88 * .0254, 0); return g; }, l: 'Top', lp: [-47, 91, 5], no: 'Starting at the top would leave every lap open to the rain. Work from the bottom up.' }],
     opts: [{ l: 'Siding board', bar: [7.5, .7, 'siding', 20], ok: 1 }], crew: crew.siding, why: 'Bottom to top, same as shingles and flashing. Upper pieces always lap over lower ones.' },
   { t: 'Insulation', b: 'Now the inside. In a real job, wiring and plumbing get inspected before you cover them. Which batt fits this 3½" deep wall?', side: 'in', ...p('insul', 'insul', 'insulation'), slots: [{ g: G.batt }],
     opts: [{ l: '6¼" thick batt', batt: 6.25, no: 'Crushing a thick batt into a shallow wall squeezes out the trapped air, and the air is what insulates.' }, { l: '3½" thick batt', batt: 3.5, ok: 1 }], crew: crew.insul,
@@ -50,9 +50,9 @@ export const steps = [
   { t: 'Drywall', b: 'Close up the inside face.', side: 'in', ...p('drywall', 'drywall', 'drywall'), slots: [{ g: G.dry }], opts: [{ l: 'Drywall sheet', sheet: 'drywall', ok: 1 }], crew: crew.dry,
     why: 'Drywall gives a smooth finish and slows a fire from reaching the frame. The ½" gap at the floor keeps it from wicking up water.' },
   { t: 'X-ray', b: 'The wall is finished, so the frame is hidden. Turn on X-ray to see through it.', act: 'xray', btn: 'Turn on X-ray', why: 'From inside to outside: drywall, insulation and frame, sheathing, housewrap, siding. Every layer has one main job.' },
-  { t: 'Load path', b: 'Follow the weight of the roof down to the ground. Watch what happens at the window.', act: 'load', btn: 'Show the load', why: 'Roof, truss, top plates, header, jack studs, bottom plate, slab. The load goes around the window. Break one link and the rest cannot do its job.' },
-  { t: 'Find it: 1 of 2', b: 'Point at the piece that carries the load across the window.', find: 'header', hint: 'That is a NAME. Look for the deep beam directly above the window.', why: 'That is the header.' },
-  { t: 'Find it: 2 of 2', b: 'Point at a piece that holds up the end of the header.', find: 'jack stud', hint: 'That is a NAME. Look right beside the opening, under the end of the header.', why: 'That is a jack stud.' },
+  { t: 'Load path', b: 'Follow the weight of the roof down to the ground. Watch what happens at the window.', act: 'load', xray: 1, btn: 'Show the load', why: 'Roof, truss, top plates, header, jack studs, bottom plate, slab. The load goes around the window. Break one link and the rest cannot do its job.' },
+  { t: 'Find it: 1 of 2', b: 'Point at the piece that carries the load across the window.', find: 'header', xray: 1, hint: 'That is a NAME. Look for the deep beam directly above the window.', why: 'That is the header.' },
+  { t: 'Find it: 2 of 2', b: 'Point at a piece that holds up the end of the header.', find: 'jack stud', xray: 1, hint: 'That is a NAME. Look right beside the opening, under the end of the header.', why: 'That is a jack stud.' },
   { t: 'Last question', b: 'Wind pushes on the end of the house. What keeps the walls from leaning over?', quiz: [['Insulation', 0, 'Insulation slows heat. It has no strength.'], ['Sheathing', 1], ['Housewrap', 0, 'Housewrap keeps water out. It has no strength.']], why: 'Sheathing, nailed to the studs, resists racking.' },
-  { t: 'Room complete', b: '', end: true },
+  { t: 'Room complete', b: 'You placed every layer and got {score} choices right on the first try. Remember: studs carry weight down, headers carry it around openings, and sheathing keeps walls from leaning.', end: true },
 ];

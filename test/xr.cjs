@@ -9,7 +9,7 @@ window.aim = w => { const l = toLocal(w), c = dev.controllers.right, f = THREEv(
 window.trig = v => dev.controllers.right.updateButtonValue('trigger', v);
 window.optW = k => { const h = lesson.options()[k].userData.hit; return h.getWorldPosition(THREEv()); };
 window.ghW = k => { const b = lesson.ghosts()[k].geometry.boundingBox; return b.getCenter(THREEv()); };
-window.btnW = id => lesson.signs[lesson.where() === 'in' ? 1 : 0].world(id);
+window.btnW = id => (lesson.floatSign.m.visible ? lesson.floatSign : lesson.signs[lesson.where() === 'in' ? 1 : 0]).world(id);
 window.st = () => ({ i: lesson.S.i, ph: lesson.S.phase, n: lesson.S.note, where: lesson.where(), b: lesson.signs[0].btns.map(b => b.id) });
 `;
 exports.start = async o => { const s = await open({ xr: {}, ...o }); await s.p.evaluate(() => step(5)); await s.p.addScriptTag({ content: exports.helpers }); await s.p.waitForSelector('#vr:not([hidden])'); await s.p.click('#vr');

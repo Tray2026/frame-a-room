@@ -30,11 +30,14 @@ const maps = {
   siding: [wood('#5f7f93', '#3c5666'), 1.6],
   shingle: [tex(256, 256, (g, w, h) => { for (let r = 0; r < 8; r++) for (let c = -1; c < 5; c++) { const v = 58 + R() * 34 | 0; g.fillStyle = `rgb(${v},${v},${v + 6})`; g.fillRect(c * 64 + (r % 2) * 32, r * 32, 63, 31); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(c * 64 + (r % 2) * 32, r * 32 + 29, 64, 3); } }), 1.1],
   wrap: [tex(512, 256, (g, w, h) => { g.fillStyle = '#f1f4f4'; g.fillRect(0, 0, w, h); g.fillStyle = '#5b93ad'; g.font = 'bold 30px sans-serif'; g.fillText('WEATHER BARRIER', 24, 80); g.fillText('WEATHER BARRIER', 220, 205); }), 1.3],
-  plastic: [speck('#bcd3dc', ['#d9e8ee', '#a9c4cf'], 300, 8), 1], trim: [speck('#f4f3ee', ['#efeee8'], 10, 2), 1], paint: [speck('#c8472f', ['#bb4029'], 10, 2), 1],
+  plastic: [speck('#bcd3dc', ['#d9e8ee', '#a9c4cf'], 300, 8), 1], gravel: [speck('#8f9296', ['#a9acb0', '#74777b', '#c0c2c4', '#5f6266'], 2600, 5, .8), .7], topsoil: [speck('#4d3a28', ['#3c2c1e', '#5f4a35', '#6b7a3d'], 2200, 4), .8], wet: [speck('#83888a', ['#7b8082', '#8b9092'], 1500, 2), 1.4],
+  poly: [speck('#2f6f9a', ['#3a7da9', '#285f86'], 300, 9), 1], rust: [speck('#8f5236', ['#a5623f', '#6f3d27'], 900, 3), .3], ink: [speck('#1b2733', ['#1b2733'], 1, 1), 1], yellow: [speck('#f2c230', ['#e8b722'], 60, 3), 1],
+  trim: [speck('#f4f3ee', ['#efeee8'], 10, 2), 1], paint: [speck('#c8472f', ['#bb4029'], 10, 2), 1],
 };
 export const baseMat = {};
 for (const k in maps) { const [t, s] = maps[k]; t.repeat.set(1 / s, 1 / s * (k === 'stud' || k === 'treated' || k === 'header' || k === 'siding' ? 4 : 1)); baseMat[k] = new THREE.MeshStandardMaterial({ map: t, roughness: .88, shadowSide: THREE.DoubleSide }); }
 baseMat.glass = new THREE.MeshStandardMaterial({ color: '#9fc6d8', roughness: .08, metalness: .1, transparent: true, opacity: .38 });
+baseMat.water = new THREE.MeshStandardMaterial({ color: '#6fa3bd', roughness: .05, metalness: .3, transparent: true, opacity: .75 }); baseMat.pit = new THREE.MeshBasicMaterial({ color: '#0d0b09' }); baseMat.none = new THREE.MeshBasicMaterial({ visible: false });
 baseMat.metal = new THREE.MeshStandardMaterial({ color: '#70757a', roughness: .5, metalness: .5 });
 
 // World-scaled UVs, grain running along the longest side.
@@ -80,14 +83,14 @@ export function buildSite(scene) {
   const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
   // lumber stack, fence and trees
   const st = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) st.push(box(-190, -94, -4.4 + r * 1.6, -2.9 + r * 1.6, 20 + c * 5.6, 25.4 + c * 5.6)); for (const x of [-180, -104]) st.push(box(x, x + 3.5, -6, -4.5, 20, 60)); add(merge(st), baseMat.stud);
-  const sh = []; for (let r = 0; r < 9; r++) sh.push(box(136, 184, -4 + r * .5, -3.55 + r * .5, -40, 56)); add(merge(sh), baseMat.osb);
+  const sh = []; for (let r = 0; r < 9; r++) sh.push(box(136, 184, -4 + r * .5, -3.55 + r * .5, -40, 56)); add(merge(sh), baseMat.osb).userData.keep = true;
   const f = []; for (let i = -9; i < 9; i++) { f.push(box(i * 60, i * 60 + 4, -6, 44, -500, -496)); for (const y of [12, 32]) f.push(box(i * 60, i * 60 + 60, y, y + 5, -496, -495)); } add(merge(f), baseMat.trim);
   const tr = [], le = [];
   for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + R() * .15, d = 19 + R() * 16, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 2.2 + R() * 2.4; const t = new THREE.CylinderGeometry(.14, .22, h, 6); t.translate(x, h / 2 + GROUND, z); tr.push(t); for (let k = 0; k < 3; k++) { const b = new THREE.IcosahedronGeometry(1.1 + R() * .8, 1); b.translate(x + R() * 1.4 - .7, h + .4 + k * .75, z + R() * 1.4 - .7); le.push(b); } }
   add(merge(tr), new THREE.MeshStandardMaterial({ color: '#6d5540', roughness: 1 })).castShadow = false; add(merge(le), new THREE.MeshStandardMaterial({ color: '#5c7f45', roughness: 1, flatShading: true })).castShadow = false;
   scene.add(new THREE.HemisphereLight('#dcecf8', '#8f8468', 1.9));
   const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.position.set(5, 9, 7); sun.target.position.set(0, 1, -1.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
-  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target);
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target); return { slab };
 }
 export function label(text, w = .5, h = .115, bg = '#fffdf6', fg = '#15181b') {
   const c = canvas(512, Math.round(512 * h / w), (g, W, H) => { g.fillStyle = bg; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, 22); g.fill(); g.fillStyle = fg; let s = H * .56; do g.font = `700 ${s}px system-ui,Roboto,sans-serif`; while (g.measureText(text).width > W - 36 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2); });
