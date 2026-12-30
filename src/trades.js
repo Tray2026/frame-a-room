@@ -264,3 +264,5 @@ export const final = { setup: b => { room(b); W(b, wall(-68, 68, .6, 96), 'paint
   Q('Smoke alarms', 'Where do smoke alarms go?', [['One in the hallway', 'A sleeping person behind a closed door may not hear it in time.'], ['Every bedroom, outside them, every floor']], 'They should be linked, so that when one sounds they all sound. Homes with gas appliances or an attached garage also need carbon monoxide alarms.'),
   Q('Moving in', 'What does the owner need before moving in?', [['A certificate of occupancy'], ['A handshake', 'The building department has to agree that the house is safe to live in.']], 'The final inspections cover the building, electrical, plumbing and mechanical work. When they pass, the city or county issues the certificate.'),
   END('House complete', 'From bare dirt to front door keys, you have seen every stage. On site, keep asking why each step comes when it does.') ] };
+// Building blocks shared with more.js.
+export { P, Q, F, A, ok, no, at, W, bx, rd, rod, pipe, range, boardM, pipeM, tubeM, bucketM, rf, rp, FZ, DF, BF, VZ, JT };

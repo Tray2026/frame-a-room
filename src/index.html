@@ -8,7 +8,7 @@ canvas{display:block;touch-action:none;cursor:grab}
 #card{position:fixed;right:20px;top:20px;width:min(360px,30vw);min-width:300px;background:#fffdf6;border-radius:14px;overflow:hidden;box-shadow:0 8px 30px #0004;max-height:calc(100vh - 40px);overflow:auto}
 header{background:#ff6a13;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:23px;line-height:1.15;margin:0}#count{font-weight:700;white-space:nowrap}
 #track{height:5px;background:#e6e2d6}#bar{height:100%;background:#15181b;transition:width .4s}
-main{padding:14px 18px 18px}p{margin:0 0 12px}#note{font-weight:700}#note:empty,#vrmsg:empty{display:none}.good{color:#17653a}.bad{color:#b32812}#vrmsg{font-size:14px;margin:12px 0 0;color:#50565b}
+main{padding:14px 18px 18px}p{margin:0 0 12px}#note{font-weight:700}#kick{font-weight:700;font-size:15px;color:#a63c00;margin-bottom:4px}#kick:empty{display:none}#note:empty,#vrmsg:empty{display:none}.good{color:#17653a}.bad{color:#b32812}#vrmsg{font-size:14px;margin:12px 0 0;color:#50565b}
 #buttons{display:flex;flex-wrap:wrap;gap:8px}button{font-family:inherit;font-size:16px;font-weight:700;line-height:1.2;flex:1 1 auto;min-height:46px;padding:10px 14px;border:0;border-radius:10px;background:#15181b;color:#fff;cursor:pointer}button:hover{background:#333a40}button.alt{background:#dfe3e2;color:#15181b}button:focus-visible{outline:3px solid #ff6a13;outline-offset:2px}
 #menu{flex:none;min-height:40px;padding:6px 12px;font-size:15px}h1{margin-right:auto!important}#buttons.grid{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr))}#buttons.grid button{text-align:left}
 #vr{width:100%;margin-top:10px;background:#ff6a13;color:#15181b}[hidden]{display:none!important}
@@ -16,5 +16,5 @@ main{padding:14px 18px 18px}p{margin:0 0 12px}#note{font-weight:700}#note:empty,
 @media(max-height:480px) and (orientation:landscape){body{font-size:14px}#card{top:8px;right:8px;max-height:calc(100vh - 16px);overflow:auto}h1{font-size:18px}}
 @media(prefers-reduced-motion:reduce){#bar{transition:none}}
 </style></head><body><div id="app"></div>
-<section id="card" aria-live="polite"><header><h1 id="title">Frame a Room</h1><span id="count"></span><button id="menu" hidden>Lessons</button></header><div id="track"><div id="bar"></div></div><main><p id="body">Loading the job site…</p><p id="note"></p><div id="buttons"></div><button id="vr" hidden>Enter VR</button><p id="vrmsg"></p></main></section>
+<section id="card" aria-live="polite"><header><h1 id="title">Frame a Room</h1><span id="count"></span><button id="menu" hidden>Lessons</button></header><div id="track"><div id="bar"></div></div><main><p id="kick"></p><p id="body">Loading the job site…</p><p id="note"></p><div id="buttons"></div><button id="vr" hidden>Enter VR</button><p id="vrmsg"></p></main></section>
 <script type="module">/*BUNDLE*/</script></body></html>

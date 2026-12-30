@@ -40,11 +40,12 @@ class Sign {
     const g = this.g, W = 1024, H = 860, F = 'system-ui,Roboto,"Segoe UI",sans-serif'; g.clearRect(0, 0, W, H);
     g.fillStyle = '#fffdf6'; g.beginPath(); g.roundRect(0, 0, W, H, 40); g.fill(); g.save(); g.clip();
     g.fillStyle = '#ff6a13'; g.fillRect(0, 0, W, 104); g.fillStyle = '#15181b'; g.fillRect(0, 104, W * p.progress, 12); g.restore();
-    g.textBaseline = 'middle'; g.fillStyle = '#15181b'; g.font = `800 56px ${F}`; g.fillText(p.title, 44, 55); g.font = `700 34px ${F}`; g.textAlign = 'right'; g.fillText(p.count, W - (p.pill ? 250 : 44), 56); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    let y = 180; const text = (s, size, col, w = 500) => { g.font = `${w} ${size}px ${F}`; g.fillStyle = col; let l = ''; for (const wd of s.split(' ')) { if (g.measureText(l + wd).width > W - 88) { g.fillText(l, 44, y); y += size * 1.32; l = ''; } l += wd + ' '; } if (l) { g.fillText(l, 44, y); y += size * 1.32; } };
-    let fs = 58; const lines = (t, w) => { g.font = `${w} ${fs}px ${F}`; let n = 1, l = ''; for (const wd of t.split(' ')) { if (g.measureText(l + wd).width > W - 88) { n++; l = ''; } l += wd + ' '; } return n; }; while (fs > 36 && (lines(p.body, 500) + (p.note ? lines(p.note, 700) : 0)) * fs * 1.32 + (p.note ? 20 : 0) > (p.grid ? 690 - Math.ceil(p.buttons.length / p.grid) * 112 : 540)) fs -= 2; y = 138 + fs;
-    text(p.body, fs, '#15181b'); if (p.note) { y += 20; text(p.note, fs, p.good ? '#17653a' : '#b32812', 700); }
+    g.textBaseline = 'middle'; g.fillStyle = '#15181b'; const tw = W - 44 - (p.info ? 520 : p.pill ? 400 : 260); let ts = 56; do g.font = `800 ${ts}px ${F}`; while (g.measureText(p.title).width > tw && --ts > 30); g.fillText(p.title, 44, 55); g.font = `700 34px ${F}`; g.textAlign = 'right'; g.fillText(p.count, W - (p.info ? 386 : p.pill ? 250 : 44), 56); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const kick = p.kicker ? 54 : 0; let y = 180; const text = (s, size, col, w = 500) => { g.font = `${w} ${size}px ${F}`; g.fillStyle = col; let l = ''; for (const wd of s.split(' ')) { if (g.measureText(l + wd).width > W - 88) { g.fillText(l, 44, y); y += size * 1.32; l = ''; } l += wd + ' '; } if (l) { g.fillText(l, 44, y); y += size * 1.32; } };
+    let fs = 58; const lines = (t, w) => { g.font = `${w} ${fs}px ${F}`; let n = 1, l = ''; for (const wd of t.split(' ')) { if (g.measureText(l + wd).width > W - 88) { n++; l = ''; } l += wd + ' '; } return n; }; while (fs > 36 && (lines(p.body, 500) + (p.note ? lines(p.note, 700) : 0)) * fs * 1.32 + (p.note ? 20 : 0) > (p.grid ? 690 - Math.ceil(p.buttons.length / p.grid) * 112 : 560) - kick) fs -= 2; if (kick) { g.font = `700 34px ${F}`; g.fillStyle = '#a63c00'; g.fillText(p.kicker, 44, 168); } y = 138 + kick + fs;
+    text(p.body, fs, '#15181b'); if (p.note) { y += 20; text(p.note, fs, p.good ? '#17653a' : '#b32812', 700); } this.over = y - fs * 1.32 > (p.buttons.length ? 824 - (p.grid ? Math.ceil(p.buttons.length / p.grid) * 112 - 20 : 96) : 850);
     this.btns = []; if (p.pill) { g.fillStyle = hoverBtn === 'menu' ? '#fff' : '#15181b'; g.beginPath(); g.roundRect(W - 226, 20, 190, 64, 18); g.fill(); g.fillStyle = hoverBtn === 'menu' ? '#15181b' : '#fff'; g.font = `700 34px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Lessons', W - 131, 54); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ id: 'menu', x: W - 226, y: 20, w: 190, h: 64 }); }
+    if (p.info) { const h = hoverBtn === 'info'; g.fillStyle = h ? '#fff' : '#15181b'; g.beginPath(); g.roundRect(W - 362, 20, 120, 64, 18); g.fill(); g.fillStyle = h ? '#15181b' : '#fff'; g.font = `700 34px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Info', W - 302, 54); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ id: 'info', x: W - 362, y: 20, w: 120, h: 64 }); }
     const cols = p.grid || 0, n = cols || p.buttons.length, bh = cols ? 92 : 96, y0 = H - 36 - bh, rows = cols ? Math.ceil(p.buttons.length / cols) : 1;
     p.buttons.forEach((b, i) => { const w = (W - 88 - (n - 1) * 20) / n, x = 44 + (cols ? i % cols : i) * (w + 20), by = cols ? y0 - (rows - 1 - Math.floor(i / cols)) * (bh + 20) : y0; g.fillStyle = b.alt ? '#dfe3e2' : '#15181b'; if (hoverBtn === b.id) g.fillStyle = b.alt ? '#c3cbca' : '#d9540a'; g.beginPath(); g.roundRect(x, by, w, bh, 22); g.fill(); g.fillStyle = b.alt ? '#15181b' : '#fff'; let s = 40; do g.font = `700 ${s}px ${F}`; while (g.measureText(b.label).width > w - 24 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.label, x + w / 2, by + bh / 2 + 2); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ ...b, x, y: by, w, h: bh }); });
     this.t.needsUpdate = true;
@@ -119,13 +120,14 @@ function sample(o) {
   const hb = new THREE.Mesh(new THREE.BoxGeometry(Math.max(.42, s.x), Math.max(.16, s.y + .06), Math.max(.24, s.z)), new THREE.MeshBasicMaterial({ visible: false })); hb.position.y = s.y / 2; g.add(hb); g.userData.hit = hb; hb.userData.opt = g; g.userData.mid = s.y / 2; return g;
 }
 function show(i) {
-  S.i = i; S.phase = 'ask'; S.note = ''; S.tries = 0; S.busy = false; held.forEach((_, k) => held[k] = null); clear(options); clear(ghosts); clear(effects); loadOn = false;
+  S.i = i; S.phase = cur().learn ? 'learn' : 'ask'; S.page = 0; S.note = ''; S.tries = 0; S.busy = false; held.forEach((_, k) => held[k] = null); clear(options); clear(ghosts); clear(effects); loadOn = false;
   const s = cur(), st = stations[side()], nx = s.opts?.length;
   if (s.opts) { s.opts.forEach((o, k) => { const g = sample(o); const x = nx === 1 ? 0 : nx === 2 ? (k ? .33 : -.33) : (k - 1) * .45; g.position.set(x, 29.5 * I, 0); g.userData.o = o; g.userData.home = g.position.clone(); const l = label(o.l, nx > 2 ? .42 : .5); l.position.set(x, .7, .235); l.rotation.x = -.6; st.table.add(g, l); options.push(g, l); });
     s.slots.forEach(sl => { const g = sl.g(); const m = new THREE.Mesh(g, ghostMat.clone()); g.computeBoundingBox(); m.userData.slot = sl; m.scale.setScalar(1.0); B.root.add(m); ghosts.push(m); if (sl.l) { const c = g.boundingBox.getCenter(V()), l = label(sl.l, .24, .11, '#ff6a13'); if (s.auto) l.position.set(c.x, c.y, g.boundingBox.max.z + .07); else l.position.set(c.x, 1 + .16 * s.slots.indexOf(sl), .12); if (sl.lp) l.position.set(...sl.lp.map(v => v * I)); l.userData.of = m; ghosts.push(l); B.root.add(l); } }); }
-  for (const k in stations) stations[k].table.visible = !!s.opts && st === stations[k];
-  B.shear.visible = true; dirty(); renderPanel();
+  reveal(); B.shear.visible = true; dirty(); renderPanel();
 }
+// While reading, the materials stay hidden. A single outline still shows where the piece will go.
+function reveal() { const s = cur(), st = stations[side()], ask = S.phase !== 'learn'; for (const k in stations) stations[k].table.visible = !!s.opts && ask && st === stations[k]; const one = s.slots?.length === 1; ghosts.forEach(g => g.visible = ask || one); }
 const saved = () => { try { return JSON.parse(localStorage.getItem('frame-a-room') || '{}'); } catch { return {}; } };
 const save = () => { try { const d = saved(), v = [S.score, S.scored]; if (!d[lesson.id] || d[lesson.id][0] <= v[0]) d[lesson.id] = v; localStorage.setItem('frame-a-room', JSON.stringify(d)); } catch {} };
 const feet = m => { const t = Math.round(m / I); return `${Math.floor(t / 12)}'${t % 12}"`; };
@@ -142,6 +144,8 @@ function panel() {
   if (S.menu) return menuPanel();
   const s = cur(), p = { pill: true, title: s.t, body: s.b, note: '', good: S.good, count: S.i && !s.end ? `${S.i} / ${steps.length - 2}` : '', progress: S.i / (steps.length - 1), buttons: [] };
   if (s.how) p.body += !steps.some(x => x.opts) ? (inXR() ? '' : ' Drag the background to look around.') : inXR() ? ` Point, hold the trigger or pinch to grab, aim at the outline, and let go.` : ' Drag a piece to the outline. Drag the background to look around.';
+  if (S.phase === 'learn') { const n = s.learn.length, last = S.page === n - 1; p.kicker = n > 1 ? `Learn: ${S.page + 1} of ${n}` : 'Learn'; p.body = s.learn[S.page]; if (S.page) p.buttons.push({ id: 'prev', label: 'Back', alt: 1 }); p.buttons.push(!last ? { id: 'cont', label: 'Continue' } : s.read ? { id: 'next', label: 'Next' } : { id: 'ready', label: s.run || s.act ? 'Try it' : 'I am ready' }); return p; }
+  if (s.learn && S.phase === 'ask' && !S.busy) { p.info = true; p.kicker = 'Your turn'; }
   if (s.end) { p.body = s.b.replace('{score}', `${S.score} of ${S.scored}`); p.note = lesson.note || 'On a real job, follow the plans, local code and your lead.'; p.good = true; }
   if (S.phase === 'done') { p.body = s.why; p.note = s.act || s.run || s.how ? '' : S.tries ? 'Got it.' : 'Right the first time.'; p.good = true; }
   else if (S.note) p.note = S.note;
@@ -149,15 +153,15 @@ function panel() {
   if (S.busy) {} else if (need) p.buttons.push({ id: 'go', label: side() !== 'out' && where === 'out' ? 'Go inside' : side() === 'out' && where === 'in' ? 'Go outside' : 'Back to the table' });
   else if (s.end) p.buttons.push({ id: 'again', label: 'Start over', alt: 1 }, lessons[lessons.indexOf(lesson) + 1] ? { id: 'nextL', label: 'Next lesson' } : { id: 'menu', label: 'Lessons' });
   else if (S.phase === 'done') p.buttons.push({ id: 'next', label: 'Next' });
-  else if (s.quiz) s.quiz.forEach((q, i) => p.buttons.push({ id: 'q' + i, label: q[0] }));
+  else if (s.quiz) { p.grid = 1; s.quiz.forEach((q, i) => p.buttons.push({ id: 'q' + i, label: q[0] })); }
   else if (s.btn) p.buttons.push({ id: 'act', label: s.btn });
   if (S.unlocked && !S.busy && (S.phase === 'done' || s.end)) { p.buttons.unshift({ id: 'xray', label: S.xrayOn ? 'X-ray off' : 'X-ray on', alt: 1 }); if (S.xrayOn) p.buttons.unshift({ id: 'pull', label: S.pull ? 'Close up' : 'Pull apart', alt: 1 }); }
   return p;
 }
 function renderPanel() {
   const p = panel(); signs.forEach(s => s.draw(p));
-  $('title').textContent = p.title; $('count').textContent = p.count; $('body').textContent = p.body; $('note').textContent = p.note; $('note').className = p.good ? 'good' : 'bad'; $('bar').style.width = p.progress * 100 + '%';
-  $('menu').hidden = !p.pill; $('buttons').className = p.grid ? 'grid' : ''; $('buttons').style.setProperty('--c', p.grid || 1); const box = $('buttons'); if (box.dataset.k !== JSON.stringify(p.buttons)) { box.dataset.k = JSON.stringify(p.buttons); box.replaceChildren(...p.buttons.map(b => { const e = document.createElement('button'); e.textContent = b.label; e.dataset.id = b.id; if (b.alt) e.className = 'alt'; e.onclick = () => { audio(); click(b.id); }; return e; })); }
+  $('title').textContent = p.title; $('count').textContent = p.count; $('kick').textContent = p.kicker || ''; $('body').textContent = p.body; $('note').textContent = p.note; $('note').className = p.good ? 'good' : 'bad'; $('bar').style.width = p.progress * 100 + '%';
+  $('menu').hidden = !p.pill; $('buttons').className = p.grid ? 'grid' : ''; $('buttons').style.setProperty('--c', p.grid || 1); const box = $('buttons'), bs = p.info ? [...p.buttons, { id: 'info', label: 'Read again', alt: 1 }] : p.buttons; if (box.dataset.k !== JSON.stringify([S.i, S.page, bs])) { box.dataset.k = JSON.stringify([S.i, S.page, bs]); box.replaceChildren(...bs.map(b => { const e = document.createElement('button'); e.textContent = b.label; e.dataset.id = b.id; if (b.alt) e.className = 'alt'; e.onclick = () => { audio(); click(b.id); }; return e; })); }
 }
 // Glowing beads that follow a path (water, air, current). Points are in inches.
 function flow(pts, color, secs, done, n = 9) {
@@ -195,6 +199,8 @@ function click(id) {
   if (id[0] === 'H') { const [, m] = id.split('-'); if (m === 'menu') S.menu = 'height'; else if (m === 'up' || m === 'down') setHeight(H.mode, H.adj + (m === 'up' ? .05 : -.05)); else setHeight(m, 0); return renderPanel(); }
   if (id === 'menu') { S.menu = true; return renderPanel(); } if (id === 'resume') { S.menu = false; return renderPanel(); } if (id[0] === 'L') return warp(() => load(+id.slice(1)));
   if (id === 'next') { const n = S.i + 1; if (S.pull && !steps[n].pull) setPull(false); if (steps[n].pull && !S.pull) setPull(true); if (steps[n].xray && !S.xrayOn) setXray(true); if (steps[n].end) save(); if (steps[n].act === 'xray' && where === 'in' && !lesson.home) warp(() => { goTo('out'); show(n); }); else show(n); }
+  else if (id === 'cont') { S.page++; renderPanel(); } else if (id === 'prev') { S.page--; renderPanel(); } else if (id === 'ready') { S.phase = 'ask'; reveal(); renderPanel(); }
+  else if (id === 'info') { held.forEach((o, k) => { if (o) { held[k] = null; home(o); } }); S.phase = 'learn'; S.page = 0; S.note = ''; reveal(); renderPanel(); }
   else if (id === 'go') warp(() => goTo(side()));
   else if (id === 'again') warp(() => load(lessons.indexOf(lesson)));
   else if (id === 'xray') { setXray(!S.xrayOn); renderPanel(); } else if (id === 'pull') { setPull(!S.pull); renderPanel(); }
@@ -235,7 +241,7 @@ function ghostUnder(r, opt) {
 }
 function target(r) {
   ray.ray.copy(r); ray.near = 0; ray.far = 14; const list = []; 
-  if (inXR()) list.push(...signs.map(s => s.m).filter(m => m.visible), ...pads.filter(p => p.parent.visible)); if (!S.busy && !S.menu) options.forEach(o => o.userData.hit && list.push(o.userData.hit));
+  if (inXR()) list.push(...signs.map(s => s.m).filter(m => m.visible), ...pads.filter(p => p.parent.visible)); if (!S.busy && !S.menu && S.phase === 'ask') options.forEach(o => o.userData.hit && list.push(o.userData.hit));
   let h = ray.intersectObjects(list, false)[0];
   if (cur().find && !S.menu && S.phase === 'ask' && !(h && h.object.userData.sign)) { const f = ray.intersectObjects(B.meshes().filter(m => m.userData.part && !(S.xrayOn && lesson.layers[m.userData.layer]?.fade)), false)[0]; if (f) return { part: f.object, d: f.distance }; }
   if (!h) return null; const u = h.object.userData;

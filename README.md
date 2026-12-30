@@ -1,6 +1,6 @@
 # Frame a Room
 
-Nineteen hands-on lessons for construction interns that follow a house from site prep to the final walkthrough. It runs in the Meta Quest 3 browser, with no app install and no desktop. It also plays on a phone, tablet or computer.
+Nineteen hands-on lessons, each teaching the topic before asking about it, for construction interns that follow a house from site prep to the final walkthrough. It runs in the Meta Quest 3 browser, with no app install and no desktop. It also plays on a phone, tablet or computer.
 
 ## Play in VR
 
@@ -21,6 +21,7 @@ Nineteen hands-on lessons for construction interns that follow a house from site
 ## Change it
 
 - `src/lessons.js`: the lesson list, and the foundation, plans and hazards lessons. Add a new lesson to the list at the bottom.
+- `src/more.js`: the teaching pages shown before each question, plus extra steps for every lesson
 - `src/trades.js`: the site, floor, stairs, roofing, window, brick, plumbing, electrical, heating and cooling, insulation, drywall, painting, flooring, cabinet and walkthrough lessons
 - `src/steps.js`: the wall framing lesson
 - `src/building.js`: the room and what the crew adds
