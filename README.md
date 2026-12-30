@@ -1,6 +1,6 @@
 # Frame a Room
 
-Hands-on building lessons for construction interns: frame a wall, pour a foundation, read the plans, and spot the hazards. It runs in the Meta Quest 3 browser, with no app install and no desktop. It also plays on a phone, tablet or computer.
+Nineteen hands-on lessons for construction interns that follow a house from site prep to the final walkthrough. It runs in the Meta Quest 3 browser, with no app install and no desktop. It also plays on a phone, tablet or computer.
 
 ## Play in VR
 
@@ -15,11 +15,13 @@ Hands-on building lessons for construction interns: frame a wall, pour a foundat
 | Walk | Left stick, any direction | Step, or pinch an orange floor ring |
 | Turn | Right stick left or right | Turn your body |
 | Teleport | Push right stick forward, let go | Pinch an orange floor ring |
+| Sit or stand | Lessons, then Height | Same |
 | X-ray (once unlocked) | A or X button | Button on the sign |
 
 ## Change it
 
 - `src/lessons.js`: the lesson list, and the foundation, plans and hazards lessons. Add a new lesson to the list at the bottom.
+- `src/trades.js`: the site, floor, stairs, roofing, window, brick, plumbing, electrical, heating and cooling, insulation, drywall, painting, flooring, cabinet and walkthrough lessons
 - `src/steps.js`: the wall framing lesson
 - `src/building.js`: the room and what the crew adds
 - `src/world.js`: materials and surroundings
@@ -29,8 +31,9 @@ Hands-on building lessons for construction interns: frame a wall, pour a foundat
 
 ## Test
 
-- `node test/play.cjs flat 0`: play lesson 0 with a mouse, wrong answers included
-- `node test/play.cjs xr 0`: the same in an emulated Quest 3
+- `node test/play.cjs flat plumbing`: play one lesson with a mouse, wrong answers included
+- `node test/play.cjs xr plumbing`: the same in an emulated Quest 3
+- `bash test/all.sh`: every lesson in both modes, plus walking and height
 - `node test/walk.cjs`: walking, turning and floor height
 
 This is a learning aid, not safety training. Plans and local code decide real sizes, spacing and fastening.

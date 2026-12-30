@@ -1,8 +1,9 @@
 // Every lesson: id, name, layers, steps, and optional setup. Add a new one to the list at the bottom.
 import * as THREE from 'three';
 import { I, box, merge, strut, sheet, sideSheet, holed, label } from './world.js';
-import { houseLayers, crew, G, HOLE } from './building.js';
+import { houseLayers, crew, G, HOLE, shell } from './building.js';
 import { framing } from './steps.js';
+import * as T from './trades.js';
 const rod = (a, b, r = .3) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), g = new THREE.CylinderGeometry(r * I, r * I, d.length() * I, 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); const m = p.add(q).multiplyScalar(.5 * I); g.translate(m.x, m.y, m.z); return g; };
 const range = (a, b, s) => { const o = []; for (let v = a; v <= b + .01; v += s) o.push(v); return o; };
 
@@ -110,8 +111,7 @@ const hazards = [
   { t: 'Site is safer', b: 'You found all six hazards and got {score} right on the first try. Look for these five every day: falls, holes, power, sharp points and trips.', end: true },
 ];
 const hazardSetup = b => {
-  for (const g of [G.plate()]) b.add('frame', g, 'treated', 'bottom plate'); b.add('frame', merge([G.stud(-71.25), G.stud(-56), G.jack(-1), G.sill(), G.top(), G.cap()]), 'stud', 'wall frame'); const h = G.header(); b.add('frame', h, 'header', 'header');
-  for (const f of ['studs', 'jack', 'cripples', 'walls', 'osb', 'trusses', 'roof']) crew[f](b); b.add('osb', G.osb(), 'osb', 'sheathing'); b.add('truss', G.truss(0), 'stud', 'truss'); b.add('roof', G.deck(), 'osb', 'roof deck');
+  shell(b);
   const [a, c, d, e, y] = DK; b.add('site', merge([a, (a + c) / 2 - 1.75, c - 3.5].flatMap(x => [d, e - 3.5].map(z => box(x, x + 3.5, -6, y - 7, z, z + 3.5)))), 'stud', 'deck post'); b.add('site', merge([box(a, c, y - 7, y, d, d + 1.5), box(a, c, y - 7, y, e - 1.5, e), ...range(a, c - 1.5, 14).map(x => box(x, x + 1.5, y - 7, y, d + 1.5, e - 1.5))]), 'stud', 'open deck edge'); b.add('site', box(a, c, y, y + 1, d, e), 'osb', 'open deck edge');
   b.add('site', ladder(25, -6, 17, 95), 'yellow', 'ladder');
   b.add('site', box(-29, -1, -6, -5.7, 34, 56), 'pit', 'open hole'); b.add('site', merge([box(-32, 2, -6, -4.8, 31, 34), box(-32, 2, -6, -4.8, 56, 59), box(-32, -29, -6, -4.8, 34, 56), box(-1, 2, -6, -4.8, 34, 56)]), 'topsoil', 'open hole');
@@ -122,8 +122,25 @@ const hazardSetup = b => {
 };
 
 export const lessons = [
-  { id: 'framing', name: 'Frame a wall', layers: houseLayers, steps: framing, inside: true },
-  { id: 'foundation', name: 'Pour a foundation', layers: { forms: { fade: .5 }, brace: { fade: .2 }, gravel: {}, poly: { up: 1 }, rebar: { up: 2 }, concrete: { up: 3, fade: .2 }, bolts: { up: 3 }, joint: { up: 3, fade: .5 } }, steps: foundation, noSlab: true, floor: b => (b.pourLevel ?? -6) * I, setup: b => { b.pourLevel = -6; } },
   { id: 'plans', name: 'Read the plans', layers: { lines: {}, wall: { clip: 1 }, roof: { clip: 1 }, cap: {} }, steps: plans, inside: true, sheet: planSheet, setup: planSetup },
   { id: 'hazards', name: 'Spot the hazards', layers: { frame: {}, osb: {}, truss: {}, roof: {}, site: {} }, steps: hazards, inside: true, clear: true, setup: hazardSetup, note: 'This is practice. It does not replace your site safety orientation.' },
+  { id: 'site', name: 'Prepare the site', layers: T.LAY, steps: T.site.steps, setup: T.site.setup, noSlab: true, clear: true },
+  { id: 'foundation', name: 'Pour a foundation', layers: { forms: { fade: .5 }, brace: { fade: .2 }, gravel: {}, poly: { up: 1 }, rebar: { up: 2 }, concrete: { up: 3, fade: .2 }, bolts: { up: 3 }, joint: { up: 3, fade: .5 } }, steps: foundation, noSlab: true, floor: b => (b.pourLevel ?? -6) * I, setup: b => { b.pourLevel = -6; } },
+  { id: 'floor', name: 'Frame a floor', layers: T.LAY, steps: T.floor.steps, setup: T.floor.setup, noSlab: true, floor: b => (b.deckLevel ?? -6) * I },
+  { id: 'framing', name: 'Frame a wall', layers: houseLayers, steps: framing, inside: true },
+  { id: 'stairs', name: 'Build stairs', layers: T.LAY, steps: T.stairs.steps, setup: T.stairs.setup, noSlab: true },
+  { id: 'roofing', name: 'Shingle a roof', layers: T.LAY, steps: T.roofing.steps, setup: T.roofing.setup, noSlab: true },
+  { id: 'windows', name: 'Install a window', layers: T.LAY, steps: T.windows.steps, setup: T.windows.setup, inside: true },
+  { id: 'brick', name: 'Lay brick', layers: T.LAY, steps: T.brick.steps, setup: T.brick.setup, inside: true },
+  { id: 'plumbing', name: 'Plumbing', layers: T.LAY, steps: T.plumbing.steps, setup: T.plumbing.setup, inside: true, home: 'back' },
+  { id: 'electrical', name: 'Electrical', layers: T.LAY, steps: T.electrical.steps, setup: T.electrical.setup, inside: true, home: 'back' },
+  { id: 'hvac', name: 'Heating and cooling', layers: T.LAY, steps: T.hvac.steps, setup: T.hvac.setup, inside: true, home: 'back' },
+  { id: 'insulation', name: 'Insulation', layers: T.LAY, steps: T.insulation.steps, setup: T.insulation.setup, inside: true, home: 'back' },
+  { id: 'drywall', name: 'Drywall', layers: T.LAY, steps: T.drywall.steps, setup: T.drywall.setup, inside: true, home: 'back' },
+  { id: 'painting', name: 'Painting', layers: T.LAY, steps: T.painting.steps, setup: T.painting.setup, inside: true, home: 'back' },
+  { id: 'flooring', name: 'Floors and tile', layers: T.LAY, steps: T.flooring.steps, setup: T.flooring.setup, inside: true, home: 'back' },
+  { id: 'cabinets', name: 'Cabinets and trim', layers: T.LAY, steps: T.cabinets.steps, setup: T.cabinets.setup, inside: true, home: 'back' },
+  { id: 'final', name: 'Final walkthrough', layers: T.LAY, steps: T.final.steps, setup: T.final.setup, inside: true, home: 'back' },
 ];
+// Menu groups, in the order a house gets built.
+export const groups = [['Start here', 'plans hazards site foundation'], ['Structure', 'floor framing stairs'], ['Outside', 'roofing windows brick'], ['Systems', 'plumbing electrical hvac insulation'], ['Inside finish', 'drywall painting flooring cabinets final']].map(([name, ids]) => ({ name, items: ids.split(' ').map(id => lessons.findIndex(l => l.id === id)) }));

@@ -32,11 +32,14 @@ const maps = {
   wrap: [tex(512, 256, (g, w, h) => { g.fillStyle = '#f1f4f4'; g.fillRect(0, 0, w, h); g.fillStyle = '#5b93ad'; g.font = 'bold 30px sans-serif'; g.fillText('WEATHER BARRIER', 24, 80); g.fillText('WEATHER BARRIER', 220, 205); }), 1.3],
   plastic: [speck('#bcd3dc', ['#d9e8ee', '#a9c4cf'], 300, 8), 1], gravel: [speck('#8f9296', ['#a9acb0', '#74777b', '#c0c2c4', '#5f6266'], 2600, 5, .8), .7], topsoil: [speck('#4d3a28', ['#3c2c1e', '#5f4a35', '#6b7a3d'], 2200, 4), .8], wet: [speck('#83888a', ['#7b8082', '#8b9092'], 1500, 2), 1.4],
   poly: [speck('#2f6f9a', ['#3a7da9', '#285f86'], 300, 9), 1], rust: [speck('#8f5236', ['#a5623f', '#6f3d27'], 900, 3), .3], ink: [speck('#1b2733', ['#1b2733'], 1, 1), 1], yellow: [speck('#f2c230', ['#e8b722'], 60, 3), 1],
-  trim: [speck('#f4f3ee', ['#efeee8'], 10, 2), 1], paint: [speck('#c8472f', ['#bb4029'], 10, 2), 1],
+  brick: [speck('#a2523c', ['#8f4533', '#b3624a', '#96503d'], 1200, 4), .5], plank: [wood('#b98350', '#6d3f1b'), 1.4],
+  trim: [speck('#f4f3ee', ['#efeee8'], 10, 2), 1], door: [speck('#c8472f', ['#bb4029'], 10, 2), 1],
 };
 export const baseMat = {};
-for (const k in maps) { const [t, s] = maps[k]; t.repeat.set(1 / s, 1 / s * (k === 'stud' || k === 'treated' || k === 'header' || k === 'siding' ? 4 : 1)); baseMat[k] = new THREE.MeshStandardMaterial({ map: t, roughness: .88, shadowSide: THREE.DoubleSide }); }
+for (const k in maps) { const [t, s] = maps[k]; t.repeat.set(1 / s, 1 / s * (k === 'stud' || k === 'treated' || k === 'header' || k === 'siding' || k === 'plank' ? 4 : 1)); baseMat[k] = new THREE.MeshStandardMaterial({ map: t, roughness: .88, shadowSide: THREE.DoubleSide }); }
 baseMat.glass = new THREE.MeshStandardMaterial({ color: '#9fc6d8', roughness: .08, metalness: .1, transparent: true, opacity: .38 });
+for (const [k, c, r = .8, m = 0] of [['pvc', '#f3f4f1', .5], ['copper', '#c0713d', .35, .6], ['red', '#c9362c', .6], ['blue', '#2c6fc0', .6], ['black', '#25282b', .6], ['duct', '#b4bbc0', .4, .55], ['romex', '#e9c531', .6], ['white', '#f7f7f4', .6], ['bluebox', '#2e6db4', .6], ['primer', '#eef0ee', .95], ['paint', '#4f8f8b', .7], ['wetpaint', '#467f7c', .3], ['tape', '#d9d2bf', .95], ['mud', '#f4f2ec', .95], ['foam', '#efd58a', .95], ['canvas', '#cfc3a4', 1], ['felt', '#3b4044', 1], ['mortar', '#b9b4a9', 1], ['mastic', '#8d9298', .9], ['tile', '#c9d6d8', .25], ['cabinet', '#39536b', .6], ['counter', '#e4e0d8', .3], ['fabric', '#26282a', 1], ['stain', '#b08d55', 1], ['orange', '#ff6a13', .7]])
+  baseMat[k] = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, shadowSide: THREE.DoubleSide });
 baseMat.water = new THREE.MeshStandardMaterial({ color: '#6fa3bd', roughness: .05, metalness: .3, transparent: true, opacity: .75 }); baseMat.pit = new THREE.MeshBasicMaterial({ color: '#0d0b09' }); baseMat.none = new THREE.MeshBasicMaterial({ visible: false });
 baseMat.metal = new THREE.MeshStandardMaterial({ color: '#70757a', roughness: .5, metalness: .5 });
 

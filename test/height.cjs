@@ -1,0 +1,5 @@
+// Standing, sitting and fine height adjustment, checked with a seated head position.
+const { start } = require('./xr.cjs'); (async () => { const { p, errs, close } = await start({ w: 960, h: 720 });
+  const r = await p.evaluate(() => { const go = id => { aim(btnW(id)); step(3); trig(1); step(3); trig(0); step(25); }, eye = () => +(lesson.camera.getWorldPosition(lesson.camera.position.clone()).y + .1524).toFixed(2), o = {};
+    o.standing = eye(); dev.position.y = 1.15; dev.controllers.right.position.y = .8; step(5); o.satDownNoSetting = eye(); go('H-menu'); go('H-sitting'); o.sitting = eye(); go('H-up'); go('H-up'); o.raised = eye(); go('H-down'); o.lowered = eye(); o.text = lesson.H; go('menu'); go('C1'); go('L4'); o.inLesson = eye(); dev.controllers.left.updateAxes('thumbstick', 0, -1); step(20); dev.controllers.left.updateAxes('thumbstick', 0, 0); step(20); o.afterWalking = eye(); go('menu'); go('H-menu'); dev.position.y = 1.65; step(3); go('H-standing'); o.backToStanding = eye(); return o; });
+  console.log(r, errs); await close(); })().catch(e => { console.error('height FAIL', e.message); process.exit(1); });

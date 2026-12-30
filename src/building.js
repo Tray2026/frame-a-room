@@ -70,7 +70,17 @@ export const crew = {
   glass: b => [b.add('window', box(HOLE[0], HOLE[1], HOLE[2], HOLE[3], -.4, 0), 'glass', 'window')],
   siding: b => { const h = [HOLE[0] - 2, HOLE[1] + 2, HOLE[2] - 2, HOLE[3] + 2]; const o = []; const ls = laps(-73, 73, 6, 96, h); for (let i = 0; i < ls.length; i += 7) o.push(b.add('siding', merge(ls.slice(i, i + 7)), 'siding', 'siding'));
     o.push(b.add('siding', merge([box(-74, 74, -1, 97, B - 1.3, B - .62), ...sideSheet(-121, 1, -1, 97, 72.62, 73.3), ...sideSheet(-121, 1, -1, 97, -73.3, -72.62, [-80, -42, -2, 83])]), 'siding', 'siding', false), b.add('siding', merge([gable(72.6, 73.3), gable(-73.3, -72.6)]), 'siding', 'siding', false));
-    o.push(b.add('siding', merge([box(-74, -71.5, -1, 97, .6, 1.9), box(71.5, 74, -1, 97, .6, 1.9)]), 'trim', 'corner trim'), b.add('siding', box(-73.4, -72.4, 0, 82, -79.5, -42.5), 'paint', 'door', false)); return o; },
+    o.push(b.add('siding', merge([box(-74, -71.5, -1, 97, .6, 1.9), box(71.5, 74, -1, 97, .6, 1.9)]), 'trim', 'corner trim'), b.add('siding', box(-73.4, -72.4, 0, 82, -79.5, -42.5), 'door', 'door', false)); return o; },
   insul: b => { const s = [[-70.5, -56.75], [-55.25, -40.75], [-39.25, -25.5], [25.5, 39.25], [56.75, 70.5]].map(([a, c]) => b.add('insul', box(a, c, 1.5, Y1, D + .1, -.1), 'insul', 'insulation')); s.push(b.add('insul', merge([[-21, -8.75], [-7.25, 7.25], [8.75, 21]].map(([a, c]) => box(a, c, 1.5, 35.3, D + .1, -.1))), 'insul', 'insulation')); return s; },
   dry: b => [b.add('drywall', holed(-23.9, 23.9, .5, 96.5, D - .5, D, HOLE), 'drywall', 'drywall'), b.add('drywall', box(-68.5, -24, .5, 96.5, D - .5, D), 'drywall', 'drywall'), b.add('drywall', box(-68.5, 68.5, 96.6, 97.1, -116.4, D), 'drywall', 'ceiling', false), b.add('drywall', box(-68.5, 68.5, .5, 96.5, -116.5, -116), 'drywall', 'drywall', false), b.add('drywall', merge([...sideSheet(-116, -4, .5, 96.5, 68, 68.5), ...sideSheet(-116, -4, .5, 96.5, -68.5, -68, [-80, -42, 0, 83])]), 'drywall', 'drywall', false)],
 };
+
+// Puts up the house instantly, as far as a lesson needs it.
+export function shell(b, { osb = 1, roof = 1, wrap, window, siding, dry } = {}) {
+  b.add('frame', G.plate(), 'treated', 'bottom plate'); b.add('frame', merge([G.stud(-71.25), G.stud(-56), G.jack(-1), G.sill(), G.top(), G.cap()]), 'stud', 'wall frame'); b.add('frame', G.header(), 'header', 'header');
+  for (const f of ['studs', 'jack', 'cripples', 'walls']) crew[f](b);
+  if (osb) { crew.osb(b); b.add('osb', G.osb(), 'osb', 'sheathing'); }
+  if (roof) { crew.trusses(b); crew.roof(b); b.add('truss', G.truss(0), 'stud', 'truss'); b.add('roof', G.deck(), 'osb', 'roof deck'); }
+  if (wrap) { b.add('wrap', G.wrap(), 'wrap', 'weather barrier'); crew.wrap(b); } if (window) { b.add('window', G.window(), 'trim', 'window'); crew.glass(b); } if (siding) { b.add('siding', G.lap(), 'siding', 'siding'); crew.siding(b); }
+  if (dry) { b.add('drywall', G.dry(), 'drywall', 'drywall'); crew.dry(b); b.L.frame.rest.visible = false; }
+}

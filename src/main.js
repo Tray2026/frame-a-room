@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 import { I, GROUND, baseMat, box, buildSite, label } from './world.js';
 import { Building, G } from './building.js';
-import { lessons } from './lessons.js';
+import { lessons, groups } from './lessons.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -27,7 +27,11 @@ const snd = { hit: () => { tone(190, .09, 'square', .1); tone(95, .14, 'triangle
 
 /* ---------- stations: table + sign + floor pad, one outside and one inside ---------- */
 const ui = new THREE.Group(); scene.add(ui);
-const stations = { out: { pos: V(0, GROUND, 2.95), yaw: 0 }, in: { pos: V(0, 0, -2.25), yaw: Math.PI } };
+const stations = { out: { pos: V(0, GROUND, 2.95), yaw: 0 }, in: { pos: V(0, 0, -2.25), yaw: Math.PI }, back: { pos: V(0, 0, -.5), yaw: 0 } };
+const side = () => cur().side || lesson.home || 'out';
+// Viewing height. Sitting lifts the learner to standing eye level; `adj` is the fine tuning.
+const H = { mode: 'standing', adj: 0, off: 0 }; try { Object.assign(H, JSON.parse(localStorage.getItem('frame-a-room-height') || '{}')); H.off = 0; } catch {}
+function setHeight(mode, adj = H.adj) { H.mode = mode; H.adj = THREE.MathUtils.clamp(adj, -.5, .8); H.off = inXR() ? (mode === 'sitting' ? THREE.MathUtils.clamp(1.62 - camera.position.y, 0, 1.2) : 0) + H.adj : 0; try { localStorage.setItem('frame-a-room-height', JSON.stringify({ mode: H.mode, adj: H.adj })); } catch {} }
 const signs = [], pads = [];
 class Sign {
   constructor() { this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 860; this.g = this.c.getContext('2d'); this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 8;
@@ -38,18 +42,18 @@ class Sign {
     g.fillStyle = '#ff6a13'; g.fillRect(0, 0, W, 104); g.fillStyle = '#15181b'; g.fillRect(0, 104, W * p.progress, 12); g.restore();
     g.textBaseline = 'middle'; g.fillStyle = '#15181b'; g.font = `800 56px ${F}`; g.fillText(p.title, 44, 55); g.font = `700 34px ${F}`; g.textAlign = 'right'; g.fillText(p.count, W - (p.pill ? 250 : 44), 56); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     let y = 180; const text = (s, size, col, w = 500) => { g.font = `${w} ${size}px ${F}`; g.fillStyle = col; let l = ''; for (const wd of s.split(' ')) { if (g.measureText(l + wd).width > W - 88) { g.fillText(l, 44, y); y += size * 1.32; l = ''; } l += wd + ' '; } if (l) { g.fillText(l, 44, y); y += size * 1.32; } };
-    let fs = 58; const lines = (t, w) => { g.font = `${w} ${fs}px ${F}`; let n = 1, l = ''; for (const wd of t.split(' ')) { if (g.measureText(l + wd).width > W - 88) { n++; l = ''; } l += wd + ' '; } return n; }; while (fs > 36 && (lines(p.body, 500) + (p.note ? lines(p.note, 700) : 0)) * fs * 1.32 + (p.note ? 20 : 0) > (p.grid ? 660 - p.buttons.length * 102 : 540)) fs -= 2; y = 138 + fs;
+    let fs = 58; const lines = (t, w) => { g.font = `${w} ${fs}px ${F}`; let n = 1, l = ''; for (const wd of t.split(' ')) { if (g.measureText(l + wd).width > W - 88) { n++; l = ''; } l += wd + ' '; } return n; }; while (fs > 36 && (lines(p.body, 500) + (p.note ? lines(p.note, 700) : 0)) * fs * 1.32 + (p.note ? 20 : 0) > (p.grid ? 690 - Math.ceil(p.buttons.length / p.grid) * 112 : 540)) fs -= 2; y = 138 + fs;
     text(p.body, fs, '#15181b'); if (p.note) { y += 20; text(p.note, fs, p.good ? '#17653a' : '#b32812', 700); }
     this.btns = []; if (p.pill) { g.fillStyle = hoverBtn === 'menu' ? '#fff' : '#15181b'; g.beginPath(); g.roundRect(W - 226, 20, 190, 64, 18); g.fill(); g.fillStyle = hoverBtn === 'menu' ? '#15181b' : '#fff'; g.font = `700 34px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Lessons', W - 131, 54); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ id: 'menu', x: W - 226, y: 20, w: 190, h: 64 }); }
-    const n = p.grid ? 1 : p.buttons.length, bh = p.grid ? 84 : 96, y0 = H - 36 - bh;
-    p.buttons.forEach((b, i) => { const w = (W - 88 - (n - 1) * 20) / n, x = 44 + (p.grid ? 0 : i * (w + 20)), by = p.grid ? y0 - (p.buttons.length - 1 - i) * (bh + 18) : y0; g.fillStyle = b.alt ? '#dfe3e2' : '#15181b'; if (hoverBtn === b.id) g.fillStyle = b.alt ? '#c3cbca' : '#d9540a'; g.beginPath(); g.roundRect(x, by, w, bh, 22); g.fill(); g.fillStyle = b.alt ? '#15181b' : '#fff'; let s = 40; do g.font = `700 ${s}px ${F}`; while (g.measureText(b.label).width > w - 24 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.label, x + w / 2, by + bh / 2 + 2); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ ...b, x, y: by, w, h: bh }); });
+    const cols = p.grid || 0, n = cols || p.buttons.length, bh = cols ? 92 : 96, y0 = H - 36 - bh, rows = cols ? Math.ceil(p.buttons.length / cols) : 1;
+    p.buttons.forEach((b, i) => { const w = (W - 88 - (n - 1) * 20) / n, x = 44 + (cols ? i % cols : i) * (w + 20), by = cols ? y0 - (rows - 1 - Math.floor(i / cols)) * (bh + 20) : y0; g.fillStyle = b.alt ? '#dfe3e2' : '#15181b'; if (hoverBtn === b.id) g.fillStyle = b.alt ? '#c3cbca' : '#d9540a'; g.beginPath(); g.roundRect(x, by, w, bh, 22); g.fill(); g.fillStyle = b.alt ? '#15181b' : '#fff'; let s = 40; do g.font = `700 ${s}px ${F}`; while (g.measureText(b.label).width > w - 24 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.label, x + w / 2, by + bh / 2 + 2); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ ...b, x, y: by, w, h: bh }); });
     this.t.needsUpdate = true;
   }
   hit(u) { const x = u.x * 1024, y = (1 - u.y) * 860; return this.btns.find(b => x > b.x - 8 && x < b.x + b.w + 8 && y > b.y - 14 && y < b.y + b.h + 14); }
   world(id) { const b = this.btns.find(b => b.id === id); return b && this.m.localToWorld(V(((b.x + b.w / 2) / 1024 - .5) * 1.1, (.5 - (b.y + b.h / 2) / 860) * 1.1 * 860 / 1024, 0)); }
 }
 let hoverBtn = null;
-for (const k of ['out', 'in']) {
+for (const k of ['out', 'in', 'back']) {
   const s = stations[k], g = s.g = new THREE.Group(); g.position.copy(s.pos); g.rotation.y = s.yaw; ui.add(g);
   s.table = new THREE.Group(); g.add(s.table); const legs = [[-.6, -.15], [.6, -.15], [-.6, .15], [.6, .15]];
   const top = new THREE.Mesh(box(-28, 28, 28.5, 29.4, -8, 8), baseMat.osb); top.castShadow = top.receiveShadow = true; s.table.add(top);
@@ -71,12 +75,12 @@ function warp(fn) { if (moving) return; moving = true; fade.visible = true; twee
 const floorAt = (x, z) => Math.abs(x) < 74 * I && z < 2 * I && z > -122 * I ? (lesson.floor ? lesson.floor(B) : 0) : GROUND;
 const inside = (x, z) => lesson.inside &&  Math.abs(x) < 1.85 && z < 0 && z > -3.05;
 function place(x, z, yaw) {
-  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); if (!inXR()) { look.yaw = 0; look.pitch = -.15; }
+  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); if (!inXR()) { look.yaw = 0; look.pitch = lesson.home === 'back' ? -.2 : -.15; }
   if (yaw !== null) rig.rotation.y = yaw - (inXR() ? e.y : 0);
-  const off = V(camera.position.x, 0, camera.position.z).applyAxisAngle(V(0, 1, 0), rig.rotation.y); rig.position.set(x - off.x, floorAt(x, z), z - off.z); where = inside(x, z) ? 'in' : 'out'; lamp.intensity = where === 'in' ? 9 : 0; renderPanel();
+  const off = V(camera.position.x, 0, camera.position.z).applyAxisAngle(V(0, 1, 0), rig.rotation.y); rig.position.set(x - off.x, floorAt(x, z) + H.off, z - off.z); where = inside(x, z) ? 'in' : 'out'; lamp.intensity = where === 'in' ? 9 : 0; renderPanel();
 }
 const headPos = () => camera.getWorldPosition(V()); let far = false, still = 0;
-const farOff = () => { const s = stations[cur()?.side || 'out'].pos, h = headPos(); return Math.hypot(h.x - s.x, h.z - s.z) > 2.2; };
+const farOff = () => { const s = stations[cur() ? side() : 'out'].pos, h = headPos(); return Math.hypot(h.x - s.x, h.z - s.z) > 2.2; };
 // Walk: x is strafe, y is forward, relative to where the head is facing.
 function walk(x, y, dt) {
   const m = Math.hypot(x, y); still = m < .15 ? still + dt : 0; vign.visible = inXR() && m >= .15; if (m < .15 || moving) return;
@@ -85,7 +89,7 @@ function walk(x, y, dt) {
   rig.position.x += dx; rig.position.z += dz;
 }
 function runGround(dt) {
-  if (moving) return; const h = headPos(), y = floorAt(h.x, h.z); rig.position.y += (y - rig.position.y) * Math.min(1, dt * 12); const w = inside(h.x, h.z) ? 'in' : 'out', f = farOff();
+  if (moving) return; const h = headPos(), y = floorAt(h.x, h.z) + H.off; rig.position.y += (y - rig.position.y) * Math.min(1, dt * 12); const w = inside(h.x, h.z) ? 'in' : 'out', f = farOff();
   if (w !== where) { where = w; lamp.intensity = w === 'in' ? 9 : 0; renderPanel(); } if (f !== far) { far = f; renderPanel(); }
   if (!inXR() || !f) { floatSign.m.visible = false; return; }
   if (still > .25 && (!floatSign.m.visible || floatSign.m.position.distanceTo(h) > 2.4)) { const d = camera.getWorldDirection(V()); d.y = 0; d.normalize(); floatSign.m.position.set(h.x + d.x * 1.35 - d.z * .85, h.y - .1, h.z + d.z * 1.35 + d.x * .85); floatSign.m.lookAt(h.x, h.y - .1, h.z); floatSign.m.visible = true; }
@@ -116,17 +120,24 @@ function sample(o) {
 }
 function show(i) {
   S.i = i; S.phase = 'ask'; S.note = ''; S.tries = 0; S.busy = false; held.forEach((_, k) => held[k] = null); clear(options); clear(ghosts); clear(effects); loadOn = false;
-  const s = cur(), st = stations[s.side || (i > 0 && i < 18 ? 'out' : 'out')];
-  if (s.opts) { s.opts.forEach((o, k) => { const g = sample(o); const x = s.opts.length === 1 ? 0 : k ? .33 : -.33; g.position.set(x, 29.5 * I, 0); g.userData.o = o; g.userData.home = g.position.clone(); const l = label(o.l); l.position.set(x, .7, .235); l.rotation.x = -.6; st.table.add(g, l); options.push(g, l); });
-    s.slots.forEach(sl => { const g = sl.g(); const m = new THREE.Mesh(g, ghostMat.clone()); g.computeBoundingBox(); m.userData.slot = sl; m.scale.setScalar(1.0); B.root.add(m); ghosts.push(m); if (sl.l) { const c = g.boundingBox.getCenter(V()), l = label(sl.l, .24, .11, '#ff6a13'); l.position.set(c.x, 1 + .16 * s.slots.indexOf(sl), .12); if (sl.lp) l.position.set(...sl.lp.map(v => v * I)); if (s.lift) l.renderOrder = 3; ghosts.push(l); B.root.add(l); } }); }
+  const s = cur(), st = stations[side()], nx = s.opts?.length;
+  if (s.opts) { s.opts.forEach((o, k) => { const g = sample(o); const x = nx === 1 ? 0 : nx === 2 ? (k ? .33 : -.33) : (k - 1) * .45; g.position.set(x, 29.5 * I, 0); g.userData.o = o; g.userData.home = g.position.clone(); const l = label(o.l, nx > 2 ? .42 : .5); l.position.set(x, .7, .235); l.rotation.x = -.6; st.table.add(g, l); options.push(g, l); });
+    s.slots.forEach(sl => { const g = sl.g(); const m = new THREE.Mesh(g, ghostMat.clone()); g.computeBoundingBox(); m.userData.slot = sl; m.scale.setScalar(1.0); B.root.add(m); ghosts.push(m); if (sl.l) { const c = g.boundingBox.getCenter(V()), l = label(sl.l, .24, .11, '#ff6a13'); if (s.auto) l.position.set(c.x, c.y, g.boundingBox.max.z + .07); else l.position.set(c.x, 1 + .16 * s.slots.indexOf(sl), .12); if (sl.lp) l.position.set(...sl.lp.map(v => v * I)); l.userData.of = m; ghosts.push(l); B.root.add(l); } }); }
   for (const k in stations) stations[k].table.visible = !!s.opts && st === stations[k];
   B.shear.visible = true; dirty(); renderPanel();
 }
 const saved = () => { try { return JSON.parse(localStorage.getItem('frame-a-room') || '{}'); } catch { return {}; } };
 const save = () => { try { const d = saved(), v = [S.score, S.scored]; if (!d[lesson.id] || d[lesson.id][0] <= v[0]) d[lesson.id] = v; localStorage.setItem('frame-a-room', JSON.stringify(d)); } catch {} };
-function menuPanel() { const d = saved(), b = lessons.map((l, i) => ({ id: 'L' + i, label: l.name + (d[l.id] ? `  ✓ ${d[l.id][0]}/${d[l.id][1]}` : '') })); if (S.started) b.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 });
-  return { title: 'Choose a lesson', body: inXR() ? 'Left stick walks. Right stick turns, or push it forward to teleport.' : matchMedia('(pointer:coarse)').matches ? 'Drag the background to look around.' : 'Drag to look around. Walk with W A S D or the arrow keys.', note: '', count: '', progress: 0, grid: true, buttons: b }; }
-function load(i) { lesson = lessons[i]; steps = lesson.steps; B.reset(lesson.layers); Object.assign(S, { menu: false, started: true, score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); site.slab.visible = !lesson.noSlab; props.forEach(p => p.visible = !lesson.clear); stations.in.g.visible = !!lesson.inside; sheetBoard.visible = !!lesson.sheet; if (lesson.sheet) { sheetBoard.material.map ??= lesson.sheet(); sheetBoard.material.needsUpdate = true; } lesson.setup?.(B); dirty(); goTo('out'); show(0); }
+const feet = m => { const t = Math.round(m / I); return `${Math.floor(t / 12)}'${t % 12}"`; };
+function menuPanel() {
+  const d = saved(), tick = i => { const v = d[lessons[i].id]; return v ? `  ✓ ${v[0]}/${v[1]}` : ''; }, p = { title: 'Choose a lesson', body: '', note: '', count: '', progress: 0, grid: 2, buttons: [] };
+  if (S.menu === 'height') return { ...p, title: 'Height', body: `You see from ${feet(camera.position.y + H.off)}. Sitting lifts you to standing eye level.`, buttons: [{ id: 'H-standing', label: (H.mode === 'standing' ? '✓ ' : '') + 'Standing', alt: H.mode !== 'standing' }, { id: 'H-sitting', label: (H.mode === 'sitting' ? '✓ ' : '') + 'Sitting', alt: H.mode !== 'sitting' }, { id: 'H-up', label: 'Raise 2"', alt: 1 }, { id: 'H-down', label: 'Lower 2"', alt: 1 }, { id: 'menu', label: 'Done' }] };
+  if (typeof S.menu === 'number') { const g = groups[S.menu - 1]; return { ...p, title: g.name, body: 'Pick any lesson. They are in the order a house gets built.', buttons: [...g.items.map(i => ({ id: 'L' + i, label: lessons[i].name + tick(i) })), { id: 'menu', label: 'Back', alt: 1 }] }; }
+  p.count = `${lessons.filter(l => d[l.id]).length} of ${lessons.length} done`;
+  p.body = inXR() ? 'Left stick walks. Right stick turns, or push it forward to teleport.' : matchMedia('(pointer:coarse)').matches ? 'Drag the background to look around.' : 'Drag to look around. Walk with W A S D or the arrow keys.';
+  p.buttons = groups.map((g, i) => ({ id: 'C' + i, label: g.name })); if (inXR()) p.buttons.push({ id: 'H-menu', label: `Height: ${H.mode}`, alt: 1 }); if (S.started) p.buttons.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 }); return p;
+}
+function load(i) { lesson = lessons[i]; steps = lesson.steps; B.reset(lesson.layers); Object.assign(S, { menu: false, started: true, score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); site.slab.visible = !lesson.noSlab; props.forEach(p => p.visible = !lesson.clear); stations.in.g.visible = !!lesson.inside && !lesson.home; stations.back.g.visible = lesson.home === 'back'; stations.out.g.visible = lesson.home !== 'back'; sheetBoard.visible = !!lesson.sheet; if (lesson.sheet) { sheetBoard.material.map ??= lesson.sheet(); sheetBoard.material.needsUpdate = true; } lesson.setup?.(B); dirty(); S.i = 0; goTo(lesson.home || 'out'); show(0); }
 function panel() {
   if (S.menu) return menuPanel();
   const s = cur(), p = { pill: true, title: s.t, body: s.b, note: '', good: S.good, count: S.i && !s.end ? `${S.i} / ${steps.length - 2}` : '', progress: S.i / (steps.length - 1), buttons: [] };
@@ -135,8 +146,8 @@ function panel() {
   if (S.phase === 'done') { p.body = s.why; p.note = s.act || s.run || s.how ? '' : S.tries ? 'Got it.' : 'Right the first time.'; p.good = true; }
   else if (S.note) p.note = S.note;
   const need = s.opts && S.phase === 'ask' && far;
-  if (S.busy) {} else if (need) p.buttons.push({ id: 'go', label: s.side === 'in' && where === 'out' ? 'Go inside' : !s.side && where === 'in' ? 'Go outside' : 'Back to the table' });
-  else if (s.end) p.buttons.push({ id: 'again', label: 'Start over', alt: 1 }, { id: 'menu', label: 'Lessons' });
+  if (S.busy) {} else if (need) p.buttons.push({ id: 'go', label: side() !== 'out' && where === 'out' ? 'Go inside' : side() === 'out' && where === 'in' ? 'Go outside' : 'Back to the table' });
+  else if (s.end) p.buttons.push({ id: 'again', label: 'Start over', alt: 1 }, lessons[lessons.indexOf(lesson) + 1] ? { id: 'nextL', label: 'Next lesson' } : { id: 'menu', label: 'Lessons' });
   else if (S.phase === 'done') p.buttons.push({ id: 'next', label: 'Next' });
   else if (s.quiz) s.quiz.forEach((q, i) => p.buttons.push({ id: 'q' + i, label: q[0] }));
   else if (s.btn) p.buttons.push({ id: 'act', label: s.btn });
@@ -146,7 +157,13 @@ function panel() {
 function renderPanel() {
   const p = panel(); signs.forEach(s => s.draw(p));
   $('title').textContent = p.title; $('count').textContent = p.count; $('body').textContent = p.body; $('note').textContent = p.note; $('note').className = p.good ? 'good' : 'bad'; $('bar').style.width = p.progress * 100 + '%';
-  $('menu').hidden = !p.pill; $('buttons').className = p.grid ? 'grid' : ''; const box = $('buttons'); if (box.dataset.k !== JSON.stringify(p.buttons)) { box.dataset.k = JSON.stringify(p.buttons); box.replaceChildren(...p.buttons.map(b => { const e = document.createElement('button'); e.textContent = b.label; e.dataset.id = b.id; if (b.alt) e.className = 'alt'; e.onclick = () => { audio(); click(b.id); }; return e; })); }
+  $('menu').hidden = !p.pill; $('buttons').className = p.grid ? 'grid' : ''; $('buttons').style.setProperty('--c', p.grid || 1); const box = $('buttons'); if (box.dataset.k !== JSON.stringify(p.buttons)) { box.dataset.k = JSON.stringify(p.buttons); box.replaceChildren(...p.buttons.map(b => { const e = document.createElement('button'); e.textContent = b.label; e.dataset.id = b.id; if (b.alt) e.className = 'alt'; e.onclick = () => { audio(); click(b.id); }; return e; })); }
+}
+// Glowing beads that follow a path (water, air, current). Points are in inches.
+function flow(pts, color, secs, done, n = 9) {
+  const c = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) c.add(new THREE.LineCurve3(V(...pts[i - 1]).multiplyScalar(I), V(...pts[i]).multiplyScalar(I)));
+  const g = new THREE.Group(), geo = new THREE.SphereGeometry(.026, 10, 8), m = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, fog: false }); for (let i = 0; i < n; i++) { const o = new THREE.Mesh(geo, m); o.renderOrder = 5; g.add(o); } B.root.add(g); effects.push(g);
+  tween(secs, k => g.children.forEach((o, i) => { const u = k * 2.2 - i / n; o.visible = u > 0 && k < 1; if (o.visible) o.position.copy(c.getPointAt(u % 1)); }), done);
 }
 const score = ok => { if (!S.tries && ok) S.score++; if (ok) S.scored++; };
 function finish() { S.phase = 'done'; S.note = ''; S.good = true; S.busy = false; snd.good(); renderPanel(); }
@@ -168,15 +185,17 @@ function tryPlace(opt, ghost) {
   if (o.sag) { home(opt); return sagDemo(o.no); }
   if (!o.ok || sl.no) { home(opt); return wrong(o.no || sl.no); }
   score(true); S.busy = true; S.note = s.crew ? 'Nailed in. The crew is finishing the rest…' : ''; S.good = true; clear(options); clear(ghosts);
-  const m = B.add(s.layer, sl.g(), s.mat, s.part), dz = s.side === 'in' ? -.35 : .35;
+  const m = B.add(s.layer, sl.g(), s.mat, s.part), dz = side() === 'in' ? -.35 : .35;
   tween(.28, k => m.position.z = dz * (1 - ease(k)), () => { m.position.z = 0; snd.hit(); dirty(); wait(.17, snd.hit); if (s.crew) wait(.45, () => drop(s.crew(B), finish)); else wait(.4, finish); }); renderPanel();
 }
-function home(opt) { const st = stations[cur().side || 'out'].table; st.attach(opt); const p = opt.position.clone(), q = opt.quaternion.clone(); tween(.25, k => { opt.position.lerpVectors(p, opt.userData.home, ease(k)); opt.quaternion.copy(q).slerp(new THREE.Quaternion(), ease(k)); }); }
+function home(opt) { const st = stations[side()].table; st.attach(opt); const p = opt.position.clone(), q = opt.quaternion.clone(); tween(.25, k => { opt.position.lerpVectors(p, opt.userData.home, ease(k)); opt.quaternion.copy(q).slerp(new THREE.Quaternion(), ease(k)); }); }
 function click(id) {
   if (S.busy || moving) return; const s = cur(); snd.tap();
+  if (id === 'nextL') return warp(() => load(lessons.indexOf(lesson) + 1)); if (id[0] === 'C') { S.menu = +id.slice(1) + 1; return renderPanel(); }
+  if (id[0] === 'H') { const [, m] = id.split('-'); if (m === 'menu') S.menu = 'height'; else if (m === 'up' || m === 'down') setHeight(H.mode, H.adj + (m === 'up' ? .05 : -.05)); else setHeight(m, 0); return renderPanel(); }
   if (id === 'menu') { S.menu = true; return renderPanel(); } if (id === 'resume') { S.menu = false; return renderPanel(); } if (id[0] === 'L') return warp(() => load(+id.slice(1)));
-  if (id === 'next') { const n = S.i + 1; if (S.pull && !steps[n].pull) setPull(false); if (steps[n].pull && !S.pull) setPull(true); if (steps[n].xray && !S.xrayOn) setXray(true); if (steps[n].end) save(); if (steps[n].act === 'xray' && where === 'in') warp(() => { goTo('out'); show(n); }); else show(n); }
-  else if (id === 'go') warp(() => goTo(s.side || 'out'));
+  if (id === 'next') { const n = S.i + 1; if (S.pull && !steps[n].pull) setPull(false); if (steps[n].pull && !S.pull) setPull(true); if (steps[n].xray && !S.xrayOn) setXray(true); if (steps[n].end) save(); if (steps[n].act === 'xray' && where === 'in' && !lesson.home) warp(() => { goTo('out'); show(n); }); else show(n); }
+  else if (id === 'go') warp(() => goTo(side()));
   else if (id === 'again') warp(() => load(lessons.indexOf(lesson)));
   else if (id === 'xray') { setXray(!S.xrayOn); renderPanel(); } else if (id === 'pull') { setPull(!S.pull); renderPanel(); }
   else if (id[0] === 'q') { const q = s.quiz[+id.slice(1)]; if (q[1]) { score(true); finish(); } else wrong(q[2]); }
@@ -188,7 +207,7 @@ function click(id) {
     else if (s.act === 'load') { if (!S.xrayOn) setXray(true); loadOn = true; loadT = 0; wait(4.5, finish); }
   }
 }
-const ctx = { B, tween, ease, wait, snd, dirty, drop };
+const ctx = { B, tween, ease, wait, snd, dirty, drop, flow };
 function findHit(mesh) { const s = cur(); if (mesh.userData.part === s.find) { score(true); const m = mesh.material, h = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: '#1fa35a', transparent: true, opacity: .8, depthTest: false })); h.renderOrder = 4; m && mesh.parent.add(h); effects.push(h); if (s.fix) { S.busy = true; S.good = true; S.note = 'Good eye. Watch the fix…'; renderPanel(); wait(1, () => { clear(effects); s.fix(ctx); snd.hit(); dirty(); wait(.7, finish); }); } else finish(); } else wrong(s.hint.replace('NAME', (/^[aeiou]/.test(mesh.userData.part) ? 'an ' : 'a ') + mesh.userData.part).replace('a sheathing', 'sheathing').replace('a an ', 'an ')); }
 
 /* ---------- load path arrows ---------- */
@@ -207,10 +226,11 @@ function runLoad(dt) { arrows.visible = loadOn; if (!loadOn) return; loadT += dt
 /* ---------- pointing, grabbing, placing (controllers, hands, mouse, touch) ---------- */
 const ray = new THREE.Raycaster(), held = [null, null, null], downAt = [0, 0, 0], sticky = [false, false, false];
 function ghostUnder(r, opt) {
-  let best = null, bd = 1e9; const hp = opt?.getWorldPosition(V());
-  for (const g of ghosts) { if (!g.userData.slot) continue; const b = g.geometry.boundingBox, s = b.getSize(V()), inf = b.clone().expandByVector(V(Math.max(.03, .1 - s.x / 2), Math.max(.03, .16 - s.y / 2), Math.max(.03, .1 - s.z / 2)));
-    if (inXR() && hp && b.distanceToPoint(hp) < .13) return g;
-    const hit = r.intersectBox(inf, V()); if (hit) { const c = b.getCenter(V()), d = cur().slots.length > 1 ? Math.abs(c.x - hit.x) + Math.abs(c.y - hit.y) * (cur().pickY ? 1 : 0) : hit.distanceTo(r.origin); if (d < bd) { bd = d; best = g; } } }
+  const hp = opt?.getWorldPosition(V()), gs = ghosts.filter(g => g.userData.slot); B.root.updateMatrixWorld();
+  if (inXR() && hp) { const n = gs.map(g => [g.geometry.boundingBox.distanceToPoint(hp), g]).sort((a, b) => a[0] - b[0])[0]; if (n && n[0] < .13) return n[1]; }
+  // The outline actually under the ray wins. Otherwise accept a near miss, closest center first.
+  ray.ray.copy(r); ray.near = 0; ray.far = 14; const lab = ray.intersectObjects(ghosts.filter(g => g.userData.of), false)[0], direct = ray.intersectObjects(gs, false)[0]; if (lab) return lab.object.userData.of; if (direct) return direct.object;
+  let best = null, bd = 1e9; for (const g of gs) { const b = g.geometry.boundingBox, s = b.getSize(V()), inf = b.clone().expandByVector(V(Math.max(.03, .1 - s.x / 2), Math.max(.03, .16 - s.y / 2), Math.max(.03, .1 - s.z / 2))); if (r.intersectBox(inf, V())) { const d = r.distanceToPoint(b.getCenter(V())); if (d < bd) { bd = d; best = g; } } }
   return best;
 }
 function target(r) {
@@ -254,7 +274,7 @@ function runXR(dt) {
     k.line.scale.z = d; k.dot.position.copy(r.at(d, V()));
     const gp = srcs[i].gamepad, ax = gp?.axes; if (ax && ax.length >= 4) {
       let x = ax[2], y = ax[3]; if (srcs[i].handedness === 'left') { mx = x; my = -y; x = y = 0; } if (Math.abs(x) > .7 && !k.turned && !k.aim) { k.turned = true; snapTurn(x > 0 ? -Math.PI / 6 : Math.PI / 6); } else if (Math.abs(x) < .3) k.turned = false;
-      if (y < -.6) { k.aim = true; const fy = rig.position.y, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; if (t > 0) { const p = r.at(Math.min(t, 7), V()); p.y = floorAt(p.x, p.z) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
+      if (y < -.6) { k.aim = true; const fy = rig.position.y - H.off, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; if (t > 0) { const p = r.at(Math.min(t, 7), V()); p.y = floorAt(p.x, p.z) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
       else if (k.aim && y > -.3) { k.aim = false; tele.visible = false; if (k.spot) { const s = k.spot; warp(() => place(s.x, s.z, null)); } }
       const a = gp.buttons[4]?.pressed; if (a && !k.xb && S.unlocked && !S.busy) { setXray(!S.xrayOn); renderPanel(); } k.xb = a;
     }
@@ -272,19 +292,19 @@ const keys = {}; addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey
 function resize() { if (inXR()) return; const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h); const wide = w > h, ox = wide && w > 700 ? Math.min(190, w * .15) : 0, oy = wide ? 0 : h * .13;
   camera.aspect = w / h; const usable = wide ? (w - 2 * ox) / h : w / h; camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(37 * Math.PI / 180) / usable) * 180 / Math.PI, 64, 98); camera.setViewOffset(w, h, ox, oy, w, h); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
-function flatTables() { sheetBoard.scale.setScalar(inXR() ? 1 : .68); sheetBoard.position.set(inXR() ? -1.25 : -.9, inXR() ? 1.78 : 1.98, 1.0); sheetBoard.lookAt(0, 1.6, 2.95); for (const k in stations) { const x = inXR(); stations[k].table.position.set(0, x ? 0 : .06, k === 'out' ? (x ? -.92 : -1.45) : (x ? -.75 : -1.2)); stations[k].sign.m.visible = x; } }
+function flatTables() { sheetBoard.scale.setScalar(inXR() ? 1 : .68); sheetBoard.position.set(inXR() ? -1.25 : -.9, inXR() ? 1.78 : 1.98, 1.0); sheetBoard.lookAt(0, 1.6, 2.95); for (const k in stations) { const x = inXR(); stations[k].table.position.set(0, x ? 0 : .06, k === 'out' ? (x ? -.92 : -1.45) : (x ? -.75 : k === 'back' ? -1.3 : -1.2)); stations[k].sign.m.visible = x; } }
 let last = null, settle = 0;
 renderer.setAnimationLoop(time => {
   const dt = last === null ? 0 : Math.min(.1, (time - last) / 1000); last = time; now += dt; runTweens(dt); runLoad(dt);
-  if (inXR()) { if (settle && --settle === 0) goTo(where); runXR(dt); }
-  else { walk((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), dt); camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
+  if (inXR()) { if (settle && --settle === 0) { setHeight(H.mode); goTo(S.menu && !S.started ? 'out' : side()); } runXR(dt); }
+  else { walk((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), dt); camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { const ex = mouse.x / innerWidth, ey = mouse.y / innerHeight, sp = dt * .9; if (ey < .1) look.pitch = Math.min(1, look.pitch + sp); if (ey > .93) look.pitch = Math.max(-1.1, look.pitch - sp); if (ex < .06) look.yaw += sp; if (ex > .94) look.yaw -= sp; const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
   if (!settle) runGround(dt); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
   renderer.render(scene, camera);
 });
 async function enter() { audio(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor'] }); camera.clearViewOffset(); await renderer.xr.setSession(s); } catch (e) { $('vrmsg').textContent = 'VR did not start: ' + e.message; } }
 renderer.xr.addEventListener('sessionstart', () => { held[2] = null; look.yaw = 0; flatTables(); settle = 4; document.body.classList.add('xr'); renderPanel(); });
-renderer.xr.addEventListener('sessionend', () => { document.body.classList.remove('xr'); flatTables(); resize(); goTo(where); });
+renderer.xr.addEventListener('sessionend', () => { document.body.classList.remove('xr'); flatTables(); H.off = 0; resize(); goTo(side()); });
 $('vr').onclick = enter; $('menu').onclick = () => { audio(); click('menu'); };
 (async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch {} $('vr').hidden = !ok; $('vrmsg').textContent = ok ? '' : window.self !== window.top ? 'Screen version. VR needs the hosted copy of this lesson.' : 'On a Quest 3, open this page in the headset browser to play in VR.'; })();
 resize(); flatTables(); load(0); S.menu = true; S.started = false; renderPanel();
-window.lesson = { S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), where: () => where, moving: () => moving, scene };
+window.lesson = { H, groups, get sign() { return floatSign.m.visible ? floatSign : stations[cur() ? side() : 'out'].sign; }, S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), aimAt: k => { const m = ghosts.filter(g => g.userData.slot)[k], l = ghosts.find(g => g.userData.of === m); return l ? l.getWorldPosition(V()) : m.geometry.boundingBox.getCenter(V()); }, where: () => where, moving: () => moving, scene };
