@@ -1,0 +1,1 @@
+const { open } = require('./lib.cjs'); (async () => { const o = process.argv[2]; for (const [n, w, h] of [['p', 390, 844], ['l', 844, 390]]) { const { p, close } = await open({ w, h }); await p.evaluate(() => step(5)); await p.click('[data-id=act]'); await p.evaluate(() => { step(20); step(1, 1, true); }); await p.screenshot({ path: `${o}/${n}.png` }); await close(); } })();

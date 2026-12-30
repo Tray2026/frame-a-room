@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+import { I, GROUND, baseMat, box, buildSite, label } from './world.js';
+import { Building, G } from './building.js';
+import { steps } from './steps.js';
+
+const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92;
+renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(.6);
+$('app').append(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, .03, 200), rig = new THREE.Group();
+rig.add(camera); scene.add(rig); buildSite(scene);
+const B = new Building(scene), dirty = () => (renderer.shadowMap.needsUpdate = true);
+
+/* ---------- small utilities ---------- */
+let now = 0; const tweens = new Set();
+const ease = k => k * k * (3 - 2 * k);
+function tween(dur, fn, done, delay = 0) { const t = { t0: null, dur, fn, done, delay }; tweens.add(t); return t; }
+function runTweens(dt) { for (const t of [...tweens]) { if (t.t0 === null) t.t0 = now + t.delay; if (now < t.t0) continue; const k = Math.min(1, (now - t.t0) / t.dur); t.fn(k); if (k >= 1) { tweens.delete(t); t.done?.(); } } }
+const wait = (s, f) => tween(.001, () => {}, f, s);
+let ac; const audio = () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume().catch(() => {}); } catch {} };
+function tone(f, d, type = 'sine', v = .12, at = 0) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); }
+const snd = { hit: () => { tone(190, .09, 'square', .1); tone(95, .14, 'triangle', .2); }, good: () => { tone(660, .16); tone(990, .3, 'sine', .1, .11); }, bad: () => tone(150, .28, 'sawtooth', .07), tap: () => tone(480, .05, 'sine', .07), creak: () => { tone(70, .7, 'sawtooth', .05); } };
+
+/* ---------- stations: table + sign + floor pad, one outside and one inside ---------- */
+const ui = new THREE.Group(); scene.add(ui);
+const stations = { out: { pos: V(0, GROUND, 2.95), yaw: 0 }, in: { pos: V(0, 0, -2.25), yaw: Math.PI } };
+const signs = [], pads = [];
+class Sign {
+  constructor() { this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 860; this.g = this.c.getContext('2d'); this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 8;
+    this.m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1 * 860 / 1024), new THREE.MeshBasicMaterial({ map: this.t, transparent: true, fog: false, toneMapped: false })); this.m.userData.sign = this; this.btns = []; }
+  draw(p) {
+    const g = this.g, W = 1024, H = 860, F = 'system-ui,Roboto,"Segoe UI",sans-serif'; g.clearRect(0, 0, W, H);
+    g.fillStyle = '#fffdf6'; g.beginPath(); g.roundRect(0, 0, W, H, 40); g.fill(); g.save(); g.clip();
+    g.fillStyle = '#ff6a13'; g.fillRect(0, 0, W, 104); g.fillStyle = '#15181b'; g.fillRect(0, 104, W * p.progress, 12); g.restore();
+    g.textBaseline = 'middle'; g.fillStyle = '#15181b'; g.font = `800 56px ${F}`; g.fillText(p.title, 44, 55); g.font = `700 34px ${F}`; g.textAlign = 'right'; g.fillText(p.count, W - 44, 56); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    let y = 180; const text = (s, size, col, w = 500) => { g.font = `${w} ${size}px ${F}`; g.fillStyle = col; let l = ''; for (const wd of s.split(' ')) { if (g.measureText(l + wd).width > W - 88) { g.fillText(l, 44, y); y += size * 1.32; l = ''; } l += wd + ' '; } if (l) { g.fillText(l, 44, y); y += size * 1.32; } };
+    let fs = 58; const lines = (t, w) => { g.font = `${w} ${fs}px ${F}`; let n = 1, l = ''; for (const wd of t.split(' ')) { if (g.measureText(l + wd).width > W - 88) { n++; l = ''; } l += wd + ' '; } return n; }; while (fs > 36 && (lines(p.body, 500) + (p.note ? lines(p.note, 700) : 0)) * fs * 1.32 + (p.note ? 20 : 0) > 540) fs -= 2; y = 138 + fs;
+    text(p.body, fs, '#15181b'); if (p.note) { y += 20; text(p.note, fs, p.good ? '#17653a' : '#b32812', 700); }
+    this.btns = []; const n = p.buttons.length, bh = 96, by = H - 36 - bh;
+    p.buttons.forEach((b, i) => { const w = (W - 88 - (n - 1) * 20) / n, x = 44 + i * (w + 20); g.fillStyle = b.alt ? '#dfe3e2' : '#15181b'; if (hoverBtn === b.id) g.fillStyle = b.alt ? '#c3cbca' : '#d9540a'; g.beginPath(); g.roundRect(x, by, w, bh, 22); g.fill(); g.fillStyle = b.alt ? '#15181b' : '#fff'; let s = 40; do g.font = `700 ${s}px ${F}`; while (g.measureText(b.label).width > w - 24 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.label, x + w / 2, by + bh / 2 + 2); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ ...b, x, y: by, w, h: bh }); });
+    this.t.needsUpdate = true;
+  }
+  hit(u) { const x = u.x * 1024, y = (1 - u.y) * 860; return this.btns.find(b => x > b.x - 8 && x < b.x + b.w + 8 && y > b.y - 14 && y < b.y + b.h + 14); }
+  world(id) { const b = this.btns.find(b => b.id === id); return b && this.m.localToWorld(V(((b.x + b.w / 2) / 1024 - .5) * 1.1, (.5 - (b.y + b.h / 2) / 860) * 1.1 * 860 / 1024, 0)); }
+}
+let hoverBtn = null;
+for (const k of ['out', 'in']) {
+  const s = stations[k], g = s.g = new THREE.Group(); g.position.copy(s.pos); g.rotation.y = s.yaw; ui.add(g);
+  s.table = new THREE.Group(); g.add(s.table); const legs = [[-.6, -.15], [.6, -.15], [-.6, .15], [.6, .15]];
+  const top = new THREE.Mesh(box(-28, 28, 28.5, 29.4, -8, 8), baseMat.osb); top.castShadow = top.receiveShadow = true; s.table.add(top);
+  for (const [x, z] of legs) { const l = new THREE.Mesh(box(x / I - .75, x / I + .75, 0, 28.5, z / I - .75, z / I + .75), baseMat.stud); l.castShadow = true; s.table.add(l); }
+  s.sign = new Sign(); g.add(s.sign.m); signs.push(s.sign); s.sign.m.renderOrder = 8;
+  if (k === 'out') s.sign.m.position.set(1.28, 1.5, -1.62); else { s.sign.m.position.set(.92, 1.5, -1.08); s.sign.m.scale.setScalar(.8); }
+  s.sign.m.rotation.y = -Math.atan2(s.sign.m.position.x, -s.sign.m.position.z);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .38, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff6a13', transparent: true, opacity: .8 })); ring.position.y = .012; const disc = new THREE.Mesh(new THREE.CircleGeometry(.4, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff6a13', transparent: true, opacity: .15 })); disc.position.y = .01; disc.userData.pad = k; g.add(ring, disc); pads.push(disc);
+}
+const inXR = () => renderer.xr.isPresenting;
+
+const lamp = new THREE.PointLight('#fff3df', 0, 6, 1.4); lamp.position.set(0, 2.1, -1.9); scene.add(lamp);
+/* ---------- movement ---------- */
+const fade = new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 8), new THREE.MeshBasicMaterial({ color: '#0b0d0f', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, fog: false })); fade.renderOrder = 999; fade.visible = false; camera.add(fade);
+const look = { yaw: 0, pitch: -.15 }; let where = 'out', moving = false;
+function warp(fn) { if (moving) return; moving = true; fade.visible = true; tween(.16, k => fade.material.opacity = k, () => { fn(); tween(.2, k => fade.material.opacity = 1 - k, () => { fade.visible = false; moving = false; }, .05); }); }
+const inside = (x, z) => Math.abs(x) < 1.85 && z < 0 && z > -3.05;
+function place(x, z, yaw) {
+  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); if (!inXR()) { look.yaw = 0; look.pitch = -.15; }
+  if (yaw !== null) rig.rotation.y = yaw - (inXR() ? e.y : 0);
+  const off = V(camera.position.x, 0, camera.position.z).applyAxisAngle(V(0, 1, 0), rig.rotation.y); rig.position.set(x - off.x, inside(x, z) ? 0 : GROUND, z - off.z); where = inside(x, z) ? 'in' : 'out'; lamp.intensity = where === 'in' ? 9 : 0; renderPanel();
+}
+const goTo = k => { const s = stations[k]; place(s.pos.x, s.pos.z, s.yaw); };
+function snapTurn(d) { const h = camera.getWorldPosition(V()); rig.rotation.y += d; rig.updateMatrixWorld(true); const h2 = camera.getWorldPosition(V()); rig.position.x += h.x - h2.x; rig.position.z += h.z - h2.z; }
+const tele = new THREE.Mesh(new THREE.RingGeometry(.2, .28, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', depthTest: false, transparent: true })); tele.visible = false; tele.renderOrder = 5; scene.add(tele);
+
+/* ---------- lesson state ---------- */
+const S = { i: 0, phase: 'ask', note: '', good: false, tries: 0, score: 0, scored: 0, busy: false, xrayOn: false, pull: false };
+let options = [], ghosts = [], effects = [];
+const ghostMat = new THREE.MeshBasicMaterial({ color: '#ff6a13', transparent: true, opacity: .4, depthWrite: false, fog: false });
+const cur = () => steps[S.i];
+const clear = a => { for (const o of a.splice(0)) o.parent?.remove(o); };
+const name = () => (inXR() && hands.some(h => h)) ? 'pinch' : 'pull the trigger';
+function sample(o) {
+  const g = new THREE.Group(); let m;
+  const mk = (geo, mat) => { const x = new THREE.Mesh(geo, baseMat[mat]); x.castShadow = true; return x; };
+  if (o.bar) { const [h, w, mat, L = 20] = o.bar; m = mk(box(-L / 2, L / 2, -h / 2, h / 2, -w / 2, w / 2), mat); }
+  else if (o.sheet) { m = mk(box(-7, 7, -9, 9, -.25, .25), o.sheet); m.rotation.x = -.35; m.position.y = .1; }
+  else if (o.batt) m = mk(box(-9, 9, -o.batt / 2, o.batt / 2, -5, 5), 'insul');
+  else if (o.mini === 'truss') { const geo = G.truss(0); geo.translate(0, -110 * I, 60 * I); geo.rotateY(Math.PI / 2); geo.scale(.14, .14, .28); m = mk(geo, 'stud'); }
+  else { const geo = G.window(); geo.translate(0, -61 * I, 0); geo.scale(.3, .3, .5); m = mk(geo, 'trim'); m.rotation.x = -.2; const gl = mk(box(-6.7, 6.7, -7.2, 7.2, -.1, .1), 'glass'); gl.castShadow = false; m.add(gl); }
+  g.add(m); const b = new THREE.Box3().setFromObject(g); m.position.y -= b.min.y; const s = b.getSize(V());
+  const hb = new THREE.Mesh(new THREE.BoxGeometry(Math.max(.42, s.x), Math.max(.16, s.y + .06), Math.max(.24, s.z)), new THREE.MeshBasicMaterial({ visible: false })); hb.position.y = s.y / 2; g.add(hb); g.userData.hit = hb; hb.userData.opt = g; g.userData.mid = s.y / 2; return g;
+}
+function show(i) {
+  S.i = i; S.phase = 'ask'; S.note = ''; S.tries = 0; S.busy = false; held.forEach((_, k) => held[k] = null); clear(options); clear(ghosts); clear(effects); loadOn = false;
+  const s = cur(), st = stations[s.side || (i > 0 && i < 18 ? 'out' : 'out')];
+  if (s.opts) { s.opts.forEach((o, k) => { const g = sample(o); const x = s.opts.length === 1 ? 0 : k ? .33 : -.33; g.position.set(x, 29.5 * I, 0); g.userData.o = o; g.userData.home = g.position.clone(); const l = label(o.l); l.position.set(x, .7, .235); l.rotation.x = -.6; st.table.add(g, l); options.push(g, l); });
+    s.slots.forEach(sl => { const g = sl.g(); const m = new THREE.Mesh(g, ghostMat.clone()); g.computeBoundingBox(); m.userData.slot = sl; m.scale.setScalar(1.0); B.root.add(m); ghosts.push(m); if (sl.l) { const c = g.boundingBox.getCenter(V()), l = label(sl.l, .24, .11, '#ff6a13'); l.position.set(s.t === 'Siding' ? -1.2 : c.x, s.t === 'Siding' ? c.y : 1 + .16 * s.slots.indexOf(sl), .12); ghosts.push(l); B.root.add(l); } }); }
+  for (const k in stations) stations[k].table.visible = !!s.opts && st === stations[k];
+  B.shear.visible = true; dirty(); renderPanel();
+}
+const needSide = () => cur().opts ? cur().side || 'out' : cur().find || cur().quiz || cur().act ? 'any' : 'any';
+function panel() {
+  const s = cur(), p = { title: s.t, body: s.b, note: '', good: S.good, count: S.i && !s.end ? `${S.i} / ${steps.length - 2}` : '', progress: S.i / (steps.length - 1), buttons: [] };
+  if (s.how) p.body += inXR() ? ` Point, hold the trigger or pinch to grab, aim at the outline, and let go.` : ' Drag a piece to the outline. Drag the background to look around.';
+  if (s.end) { p.body = `You placed every layer and got ${S.score} of ${S.scored} choices right on the first try. Remember: studs carry weight down, headers carry it around openings, and sheathing keeps walls from leaning.`; p.note = 'On a real job, follow the plans, local code and your lead.'; p.good = true; }
+  if (S.phase === 'done') { p.body = s.why; p.note = s.act || s.how ? '' : S.tries ? 'Got it.' : 'Right the first time.'; p.good = true; }
+  else if (S.note) p.note = S.note;
+  const need = s.opts && S.phase === 'ask' && where !== (s.side || 'out');
+  if (S.busy) {} else if (need) p.buttons.push({ id: 'go', label: s.side === 'in' ? 'Go inside' : 'Go outside' });
+  else if (s.end) p.buttons.push({ id: 'again', label: 'Start over' });
+  else if (S.phase === 'done') p.buttons.push({ id: 'next', label: 'Next' });
+  else if (s.quiz) s.quiz.forEach((q, i) => p.buttons.push({ id: 'q' + i, label: q[0] }));
+  else if (s.btn) p.buttons.push({ id: 'act', label: s.btn });
+  if (S.unlocked && !S.busy && (S.phase === 'done' || s.end)) { p.buttons.unshift({ id: 'xray', label: S.xrayOn ? 'X-ray off' : 'X-ray on', alt: 1 }); if (S.xrayOn) p.buttons.unshift({ id: 'pull', label: S.pull ? 'Close up' : 'Pull apart', alt: 1 }); }
+  return p;
+}
+function renderPanel() {
+  const p = panel(); signs.forEach(s => s.draw(p));
+  $('title').textContent = p.title; $('count').textContent = p.count; $('body').textContent = p.body; $('note').textContent = p.note; $('note').className = p.good ? 'good' : 'bad'; $('bar').style.width = p.progress * 100 + '%';
+  const box = $('buttons'); if (box.dataset.k !== JSON.stringify(p.buttons)) { box.dataset.k = JSON.stringify(p.buttons); box.replaceChildren(...p.buttons.map(b => { const e = document.createElement('button'); e.textContent = b.label; e.dataset.id = b.id; if (b.alt) e.className = 'alt'; e.onclick = () => { audio(); click(b.id); }; return e; })); }
+}
+const score = ok => { if (!S.tries && ok) S.score++; if (ok) S.scored++; };
+function finish() { S.phase = 'done'; S.note = ''; S.good = true; S.busy = false; snd.good(); renderPanel(); }
+function wrong(msg) { S.tries++; S.note = msg; S.good = false; S.busy = false; snd.bad(); renderPanel(); }
+function setXray(on, d = .9) { S.xrayOn = on; const a = B.xray; tween(d, k => B.setXray(a + ((on ? 1 : 0) - a) * ease(k)), dirty); if (!on && S.pull) setPull(false); }
+function setPull(on) { S.pull = on; const a = B.explode; tween(1.2, k => { B.setExplode(a + ((on ? 1 : 0) - a) * ease(k)); }, dirty); }
+function drop(list, done) { list.forEach((m, i) => { m.visible = false; const y = m.position.y; tween(.3, k => { m.visible = true; m.position.y = y + (1 - ease(k)) * .45; }, () => { m.position.y = y; if (i % 2 === 0) snd.hit(); dirty(); if (i === list.length - 1) done(); }, .25 + i * Math.min(.14, 1.8 / list.length)); }); if (!list.length) done(); }
+function shove(amt, done) { snd.creak(); tween(2.6, k => { B.setShear(amt * Math.sin(k * Math.PI * 4) * (1 - k)); dirty(); }, () => { B.setShear(0); done(); }); }
+function bend(mesh, amt) { const p = mesh.geometry.attributes.position, b = mesh.userData.y0 ??= p.array.slice(); for (let i = 0; i < p.count; i++) { const x = b[i * 3] / (24 * I); p.setY(i, b[i * 3 + 1] - amt * (1 - x * x)); } p.needsUpdate = true; }
+function sagDemo(msg) {
+  S.busy = true; S.note = 'Watch what the roof load does…'; S.good = false; renderPanel(); ghosts.forEach(g => g.visible = false);
+  const m = new THREE.Mesh(G.flat(), baseMat.stud); m.castShadow = true; B.root.add(m); effects.push(m);
+  const arrows = [-.35, 0, .35].map(x => { const a = new THREE.Mesh(new THREE.ConeGeometry(.07, .2, 16).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#d92b12' })); const s = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .22, 10), a.material); s.position.y = .2; a.add(s); a.position.set(x, 2.62, -.045); B.root.add(a); effects.push(a); return a; });
+  const f = k => { bend(m, .15 * k); arrows.forEach(a => a.position.y = 2.62 - .28 * k - (.15 * k) * (1 - (a.position.x / .61) ** 2)); };
+  snd.hit(); tween(1.5, k => f(ease(k)), () => { snd.creak(); wait(1.4, () => { clear(effects); ghosts.forEach(g => g.visible = true); wrong(msg); }); }, .5);
+}
+function tryPlace(opt, ghost) {
+  const s = cur(), o = opt.userData.o, sl = ghost.userData.slot; if (S.busy) return;
+  if (o.sag) { home(opt); return sagDemo(o.no); }
+  if (!o.ok || sl.no) { home(opt); return wrong(o.no || sl.no); }
+  score(true); S.busy = true; S.note = s.crew ? 'Nailed in. The crew is finishing the rest…' : ''; S.good = true; clear(options); clear(ghosts);
+  const m = B.add(s.layer, sl.g(), s.mat, s.part), dz = s.side === 'in' ? -.35 : .35;
+  tween(.28, k => m.position.z = dz * (1 - ease(k)), () => { m.position.z = 0; snd.hit(); dirty(); wait(.17, snd.hit); if (s.crew) wait(.45, () => drop(s.crew(B), finish)); else wait(.4, finish); }); renderPanel();
+}
+function home(opt) { const st = stations[cur().side || 'out'].table; st.attach(opt); const p = opt.position.clone(), q = opt.quaternion.clone(); tween(.25, k => { opt.position.lerpVectors(p, opt.userData.home, ease(k)); opt.quaternion.copy(q).slerp(new THREE.Quaternion(), ease(k)); }); }
+function click(id) {
+  if (S.busy || moving) return; const s = cur(); snd.tap();
+  if (id === 'next') { const n = S.i + 1; if (S.pull) setPull(false); if (steps[n].find && !S.xrayOn) setXray(true); if ((steps[n].t === 'X-ray') && where === 'in') warp(() => { goTo('out'); show(n); }); else show(n); }
+  else if (id === 'go') warp(() => goTo(s.side || 'out'));
+  else if (id === 'again') { B.reset(); Object.assign(S, { score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); dirty(); warp(() => { goTo('out'); show(0); }); }
+  else if (id === 'xray') { setXray(!S.xrayOn); renderPanel(); } else if (id === 'pull') { setPull(!S.pull); renderPanel(); }
+  else if (id[0] === 'q') { const q = s.quiz[+id.slice(1)]; if (q[1]) { score(true); finish(); } else wrong(q[2]); }
+  else if (id === 'act') {
+    if (s.how) return show(1); S.busy = true; renderPanel();
+    if (s.act === 'push') shove(.13, finish); else if (s.act === 'push2') shove(.004, finish);
+    else if (s.act === 'xray') { S.unlocked = true; setXray(true, 1.6); wait(1.9, () => { setPull(true); wait(1.3, finish); }); }
+    else if (s.act === 'load') { if (!S.xrayOn) setXray(true); loadOn = true; loadT = 0; wait(4.5, finish); }
+  }
+}
+function findHit(mesh) { const s = cur(); if (mesh.userData.part === s.find) { score(true); const m = mesh.material, h = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: '#1fa35a', transparent: true, opacity: .8, depthTest: false })); m && B.root.add(h); effects.push(h); finish(); } else wrong(s.hint.replace('NAME', (/^[aeiou]/.test(mesh.userData.part) ? 'an ' : 'a ') + mesh.userData.part).replace('a sheathing', 'sheathing').replace('a an ', 'an ')); }
+
+/* ---------- load path arrows ---------- */
+const rise = z => 98.9 - z * 5 / 12, paths = [];
+for (const z of [1, -1]) { // front only has the window; draw front paths
+  if (z < 0) continue;
+  for (const s of [-1, 1]) paths.push([[0, rise(-60), -60], [0, 99, -1.75], [0, 90, -1.75], [23.25 * s, 88, -1.75], [23.25 * s, 1.5, -1.75], [23.25 * s, -6, -1.75]]);
+  for (const x of [-71.25, 71.25]) paths.push([[x, rise(-60), -60], [x, 99, -1.75], [x, -6, -1.75]]);
+  for (const x of [-48, 48]) for (const d of [-8, 8]) paths.push([[x, rise(-60), -60], [x, 99, -1.75], [x, 95.5, -1.75], [x + d, 94, -1.75], [x + d, -6, -1.75]]);
+}
+const curves = paths.map(p => { const c = new THREE.CurvePath(); for (let i = 1; i < p.length; i++) c.add(new THREE.LineCurve3(V(...p[i - 1]).multiplyScalar(I), V(...p[i]).multiplyScalar(I))); return c; });
+const N = 13, arrows = new THREE.InstancedMesh(new THREE.ConeGeometry(.034, .11, 10), new THREE.MeshBasicMaterial({ color: '#e0260c', depthTest: false, transparent: true, fog: false }), curves.length * N); arrows.renderOrder = 6; arrows.frustumCulled = false; scene.add(arrows);
+let loadOn = false, loadT = 0; const dm = new THREE.Object3D(), UP = V(0, 1, 0);
+function runLoad(dt) { arrows.visible = loadOn; if (!loadOn) return; loadT += dt; let n = 0; for (const c of curves) for (let i = 0; i < N; i++) { const front = loadT * .3, u = (i / N + loadT * .11) % 1; if (u > front) dm.scale.setScalar(.0001); else { dm.scale.setScalar(1); dm.position.copy(c.getPointAt(u)); dm.quaternion.setFromUnitVectors(UP, c.getTangentAt(u)); } dm.updateMatrix(); arrows.setMatrixAt(n++, dm.matrix); } arrows.instanceMatrix.needsUpdate = true; }
+
+/* ---------- pointing, grabbing, placing (controllers, hands, mouse, touch) ---------- */
+const ray = new THREE.Raycaster(), held = [null, null, null], downAt = [0, 0, 0], sticky = [false, false, false];
+function ghostUnder(r, opt) {
+  let best = null, bd = 1e9; const hp = opt?.getWorldPosition(V());
+  for (const g of ghosts) { if (!g.userData.slot) continue; const b = g.geometry.boundingBox, s = b.getSize(V()), inf = b.clone().expandByVector(V(Math.max(.03, .1 - s.x / 2), Math.max(.03, .16 - s.y / 2), Math.max(.03, .1 - s.z / 2)));
+    if (inXR() && hp && b.distanceToPoint(hp) < .13) return g;
+    const hit = r.intersectBox(inf, V()); if (hit) { const c = b.getCenter(V()), d = ghosts.length > 2 ? Math.abs(c.x - hit.x) + Math.abs(c.y - hit.y) * (cur().t === 'Siding' ? 1 : 0) : hit.distanceTo(r.origin); if (d < bd) { bd = d; best = g; } } }
+  return best;
+}
+function target(r) {
+  ray.ray.copy(r); ray.near = 0; ray.far = 14; const list = []; const st = stations[where];
+  if (inXR()) list.push(...signs.map(s => s.m), ...pads); if (!S.busy) options.forEach(o => o.userData.hit && list.push(o.userData.hit));
+  let h = ray.intersectObjects(list, false)[0];
+  if (cur().find && S.phase === 'ask' && !(h && h.object.userData.sign)) { const f = ray.intersectObjects(B.meshes().filter(m => ['frame', 'truss'].includes(m.userData.layer)), false)[0]; if (f) return { part: f.object, d: f.distance }; }
+  if (!h) return null; const u = h.object.userData;
+  if (u.sign) return { btn: u.sign.hit(h.uv), d: h.distance }; if (u.pad) return { pad: u.pad, d: h.distance }; return { opt: u.opt, d: h.distance };
+}
+function press(i, r) {
+  audio(); downAt[i] = now; if (held[i]) return true; const t = target(r); if (!t) return false;
+  if (t.btn) { click(t.btn.id); return true; } if (t.pad) { warp(() => goTo(t.pad)); return true; } if (t.part) { if (!S.busy) findHit(t.part); return true; }
+  if (t.opt && !S.busy && !held.includes(t.opt)) { held[i] = t.opt; sticky[i] = false; scene.attach(t.opt); snd.tap(); pulse(i, .3, 30); return true; } return false;
+}
+function release(i, r) {
+  const o = held[i]; if (!o) return; const g = ghostUnder(r, o);
+  if (!g && !sticky[i] && now - downAt[i] < .3) { sticky[i] = true; return; }
+  held[i] = null; sticky[i] = false; if (g) { pulse(i, .8, 60); tryPlace(o, g); } else home(o);
+}
+const pulse = (i, a, ms) => { try { srcs[i]?.gamepad?.hapticActuators?.[0]?.pulse(a, ms); } catch {} };
+
+const ctl = [], srcs = [null, null], hands = [null, null], handFactory = new XRHandModelFactory();
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i), g = renderer.xr.getControllerGrip(i), h = renderer.xr.getHand(i); rig.add(c, g, h); h.add(handFactory.createHandModel(h, 'spheres'));
+  const body = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: '#23272b', roughness: .5 }), or = new THREE.MeshStandardMaterial({ color: '#ff6a13', roughness: .5 });
+  const b1 = new THREE.Mesh(new THREE.CapsuleGeometry(.019, .075, 6, 14).rotateX(Math.PI / 2), dark); b1.position.z = .03; const b2 = new THREE.Mesh(new THREE.CylinderGeometry(.03, .026, .03, 20), dark); b2.position.set(0, .012, -.03); const b3 = new THREE.Mesh(new THREE.TorusGeometry(.029, .004, 8, 24).rotateX(Math.PI / 2), or); b3.position.set(0, .028, -.03); body.add(b1, b2, b3); g.add(body);
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(.0025, .004, 1, 8).translate(0, .5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: .75, fog: false })); c.add(line);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(.012, 12, 8), new THREE.MeshBasicMaterial({ color: '#ff6a13', depthTest: false, transparent: true, fog: false })); dot.renderOrder = 7; scene.add(dot); dot.visible = false;
+  c.addEventListener('connected', e => { srcs[i] = e.data; hands[i] = e.data.hand || null; body.visible = !e.data.hand; line.visible = e.data.targetRayMode !== 'gaze'; }); c.addEventListener('disconnected', () => { if (held[i]) { const o = held[i]; held[i] = null; home(o); } srcs[i] = null; line.visible = false; dot.visible = false; });
+  c.addEventListener('selectstart', () => { ctl[i].down = true; press(i, rayOf(i)); }); c.addEventListener('selectend', () => release(i, rayOf(i))); line.visible = false; ctl.push({ c, line, dot, turned: false, aim: false, xb: false });
+}
+function rayOf(i) { const c = ctl[i].c; c.updateWorldMatrix(true, false); const o = V().setFromMatrixPosition(c.matrixWorld), d = V(0, 0, -1).transformDirection(c.matrixWorld); return new THREE.Ray(o, d); }
+function carry(i, r, dist) { const o = held[i]; const p = r.at(dist, V()); p.y -= o.userData.mid; o.position.lerp(p, .45); const q = camera.getWorldQuaternion(new THREE.Quaternion()), e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); o.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, e.y, 0)), .3); }
+function runXR() {
+  let hb = null;
+  for (let i = 0; i < 2; i++) {
+    const k = ctl[i]; if (!srcs[i]) continue; const r = rayOf(i); let d = 3;
+    if (held[i]) { carry(i, r, .42); const g = ghostUnder(r, held[i]); k.g = g; if (g) { const hit = r.intersectBox(g.geometry.boundingBox.clone().expandByScalar(.1), V()); if (hit) d = hit.distanceTo(r.origin); } k.dot.visible = !!g; }
+    else { k.g = null; const t = target(r); if (t) d = t.d; k.dot.visible = !!t; if (t?.btn) hb = t.btn.id; }
+    k.line.scale.z = d; k.dot.position.copy(r.at(d, V()));
+    const gp = srcs[i].gamepad, ax = gp?.axes; if (ax && ax.length >= 4) {
+      const x = ax[2], y = ax[3]; if (Math.abs(x) > .7 && !k.turned && !k.aim) { k.turned = true; snapTurn(x > 0 ? -Math.PI / 6 : Math.PI / 6); } else if (Math.abs(x) < .3) k.turned = false;
+      if (y < -.6) { k.aim = true; const fy = where === 'in' ? 0 : GROUND, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; if (t > 0) { const p = r.at(Math.min(t, 7), V()); p.y = inside(p.x, p.z) ? .02 : GROUND + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
+      else if (k.aim && y > -.3) { k.aim = false; tele.visible = false; if (k.spot) { const s = k.spot; warp(() => place(s.x, s.z, null)); } }
+      const a = gp.buttons[4]?.pressed; if (a && !k.xb && S.unlocked && !S.busy) { setXray(!S.xrayOn); renderPanel(); } k.xb = a;
+    }
+  }
+  if (hb !== hoverBtn) { hoverBtn = hb; renderPanel(); }
+}
+const mouse = { x: 0, y: 0, id: null, drag: false }, cv = renderer.domElement;
+const mray = () => { const r = cv.getBoundingClientRect(); camera.updateMatrixWorld(); ray.setFromCamera(new THREE.Vector2((mouse.x - r.left) / r.width * 2 - 1, 1 - (mouse.y - r.top) / r.height * 2), camera); return ray.ray.clone(); };
+cv.addEventListener('pointerdown', e => { if (mouse.id !== null) return; mouse.id = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch {} mouse.x = e.clientX; mouse.y = e.clientY; mouse.drag = !press(2, mray()); });
+cv.addEventListener('pointermove', e => { if (mouse.id !== null && e.pointerId !== mouse.id) return; if (mouse.drag) { look.yaw += (e.clientX - mouse.x) * .0035; look.pitch = THREE.MathUtils.clamp(look.pitch + (e.clientY - mouse.y) * .0035, -1.2, 1.2); } mouse.x = e.clientX; mouse.y = e.clientY; if (!mouse.drag && !held[2]) cv.style.cursor = target(mray()) ? 'pointer' : 'grab'; });
+const up = e => { if (e.pointerId !== mouse.id) return; mouse.id = null; mouse.drag = false; mouse.x = e.clientX; mouse.y = e.clientY; release(2, mray()); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+/* ---------- view and loop ---------- */
+function resize() { if (inXR()) return; const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h); const wide = w > h, ox = wide && w > 700 ? Math.min(190, w * .15) : 0, oy = wide ? 0 : h * .13;
+  camera.aspect = w / h; const usable = wide ? (w - 2 * ox) / h : w / h; camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(37 * Math.PI / 180) / usable) * 180 / Math.PI, 64, 98); camera.setViewOffset(w, h, ox, oy, w, h); camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+function flatTables() { for (const k in stations) { const x = inXR(); stations[k].table.position.set(0, x ? 0 : .06, k === 'out' ? (x ? -.92 : -1.45) : (x ? -.75 : -1.2)); stations[k].sign.m.visible = x; } }
+let last = null, settle = 0;
+renderer.setAnimationLoop(time => {
+  const dt = last === null ? 0 : Math.min(.1, (time - last) / 1000); last = time; now += dt; runTweens(dt); runLoad(dt);
+  if (inXR()) { if (settle && --settle === 0) goTo(where); runXR(); }
+  else { camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
+  const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
+  renderer.render(scene, camera);
+});
+async function enter() { audio(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor'] }); camera.clearViewOffset(); await renderer.xr.setSession(s); } catch (e) { $('vrmsg').textContent = 'VR did not start: ' + e.message; } }
+renderer.xr.addEventListener('sessionstart', () => { held[2] = null; look.yaw = 0; flatTables(); settle = 4; document.body.classList.add('xr'); renderPanel(); });
+renderer.xr.addEventListener('sessionend', () => { document.body.classList.remove('xr'); flatTables(); resize(); goTo(where); });
+$('vr').onclick = enter;
+(async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch {} $('vr').hidden = !ok; $('vrmsg').textContent = ok ? '' : window.self !== window.top ? 'Screen version. VR needs the hosted copy of this lesson.' : 'On a Quest 3, open this page in the headset browser to play in VR.'; })();
+resize(); flatTables(); goTo('out'); show(0); dirty();
+window.lesson = { S, steps, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), where: () => where, moving: () => moving, scene };
