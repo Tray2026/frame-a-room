@@ -1,5 +1,7 @@
 // Scene, materials, geometry helpers. All building dimensions are in inches, converted to metres.
 import * as THREE from 'three';
+import { sky as paintSky, wide } from './gfx.js';
+import { tree, foliage, tinted, grass } from './nature.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const I = 0.0254;
 export const GROUND = -6 * I;
@@ -42,6 +44,7 @@ for (const [k, c, r = .8, m = 0] of [['pvc', '#f3f4f1', .5], ['copper', '#c0713d
   baseMat[k] = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, shadowSide: THREE.DoubleSide });
 baseMat.water = new THREE.MeshStandardMaterial({ color: '#6fa3bd', roughness: .05, metalness: .3, transparent: true, opacity: .75 }); baseMat.pit = new THREE.MeshBasicMaterial({ color: '#0d0b09' }); baseMat.none = new THREE.MeshBasicMaterial({ visible: false });
 baseMat.steel = new THREE.MeshStandardMaterial({ color: '#8c4636', roughness: .7, metalness: .15 }); baseMat.cmu = new THREE.MeshStandardMaterial({ color: '#8b8e8b', roughness: .95, shadowSide: THREE.DoubleSide }); baseMat.alum = new THREE.MeshStandardMaterial({ color: '#4a4f54', roughness: .4, metalness: .4 });
+baseMat.ao = new THREE.MeshBasicMaterial({ color: '#0c0a08', vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); wide(baseMat.grass); wide(baseMat.dirt);
 baseMat.metal = new THREE.MeshStandardMaterial({ color: '#70757a', roughness: .5, metalness: .5 });
 
 // World-scaled UVs, grain running along the longest side.
@@ -79,9 +82,7 @@ export function holed(x0, x1, y0, y1, z0, z1, h) {
 export function sideSheet(z0, z1, y0, y1, x0, x1, h) { return sheet(z0, z1, y0, y1, 0, 1, h).map(g => { g.computeBoundingBox(); const b = g.boundingBox, q = v => v / I; return box(x0, x1, q(b.min.y), q(b.max.y), q(b.min.x), q(b.max.x)); }); }
 
 export function buildSite(scene) {
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, map: tex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#4d8fc4'); l.addColorStop(.42, '#a9cfe4'); l.addColorStop(.5, '#e9e6d6'); l.addColorStop(1, '#cfc9ae'); g.fillStyle = l; g.fillRect(0, 0, w, h); }) }));
-  const wild = [], skyTex = c => tex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, c[0]); l.addColorStop(.42, c[1]); l.addColorStop(.5, c[2]); l.addColorStop(1, c[2]); g.fillStyle = l; g.fillRect(0, 0, w, h); });
-  scene.add(sky); scene.fog = new THREE.Fog('#dcdfd4', 25, 85);
+  const wild = []; scene.fog = new THREE.Fog('#dfe3da', 25, 85);
   const flat = (r, m, y, s) => { const g = new THREE.CircleGeometry(r, 40); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i)); const o = new THREE.Mesh(g, m); o.position.y = y; o.receiveShadow = true; scene.add(o); return o; };
   wild.push(flat(88, baseMat.grass, GROUND - .02), flat(6.2, baseMat.dirt, GROUND));
   const slab = new THREE.Mesh(box(-74, 74, -8, 0, -122, 2), baseMat.concrete); slab.receiveShadow = true; scene.add(slab);
@@ -90,14 +91,13 @@ export function buildSite(scene) {
   const st = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) st.push(box(-190, -94, -4.4 + r * 1.6, -2.9 + r * 1.6, 20 + c * 5.6, 25.4 + c * 5.6)); for (const x of [-180, -104]) st.push(box(x, x + 3.5, -6, -4.5, 20, 60)); const stack = add(merge(st), baseMat.stud);
   const sh = []; for (let r = 0; r < 9; r++) sh.push(box(136, 184, -4 + r * .5, -3.55 + r * .5, -40, 56)); add(merge(sh), baseMat.osb).userData.keep = true;
   const f = []; for (let i = -9; i < 9; i++) { f.push(box(i * 60, i * 60 + 4, -6, 44, -500, -496)); for (const y of [12, 32]) f.push(box(i * 60, i * 60 + 60, y, y + 5, -496, -495)); } wild.push(add(merge(f), baseMat.trim));
-  const tr = [], le = [];
-  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + R() * .15, d = 19 + R() * 16, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 2.2 + R() * 2.4; const t = new THREE.CylinderGeometry(.14, .22, h, 6); t.translate(x, h / 2 + GROUND, z); tr.push(t); for (let k = 0; k < 3; k++) { const b = new THREE.IcosahedronGeometry(1.1 + R() * .8, 1); b.translate(x + R() * 1.4 - .7, h + .4 + k * .75, z + R() * 1.4 - .7); le.push(b); } }
-  for (const o of [add(merge(tr), new THREE.MeshStandardMaterial({ color: '#6d5540', roughness: 1 })), add(merge(le), new THREE.MeshStandardMaterial({ color: '#5c7f45', roughness: 1, flatShading: true }))]) { o.castShadow = false; wild.push(o); }
-  const hemi = new THREE.HemisphereLight('#dcecf8', '#8f8468', 1.9), day = sky.material.map; scene.add(hemi);
-  const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.position.set(5, 9, 7); sun.target.position.set(0, 1, -1.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
+  const wood = [], leaf = []; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + R() * .15, d = 19 + R() * 16, t = tree(Math.cos(a) * d, GROUND, Math.sin(a) * d, 2.4 + R() * 1.8, i); wood.push(...t.wood); for (const [g, k] of t.leaf) leaf.push(tinted(g, '#8db25a', k)); }
+  const lf = new THREE.Mesh(merge(leaf), foliage); lf.receiveShadow = false; scene.add(lf); baseMat.trunk ??= new THREE.MeshStandardMaterial({ color: '#6d5540', roughness: .9 }); const tk = new THREE.Mesh(merge(wood), baseMat.trunk); scene.add(tk); wild.push(lf, tk);
+  const gr = grass(5000, [-15, 15, -15, 15], GROUND - .02, '#8fae52', (x, z) => { const r = Math.hypot(x, z); return r > 6.1 && r < 15; }); scene.add(gr); wild.push(gr);
+  const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.position.set(5, 9, 7); sun.target.position.set(0, 1, -1.5); sun.castShadow = true; sun.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches && !navigator.xr ? 2048 : 4096); sun.shadow.radius = 1.6; sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target);
   // Swap sky, fog and light for a build mode place. No argument puts the lesson site back.
-  const mood = p => { if (sky.material.map !== day) sky.material.map.dispose(); sky.material.map = p ? skyTex(p.sky) : day; const [c, a, b] = p ? p.fog : ['#dcdfd4', 25, 85], h = p ? p.hemi : ['#dcecf8', '#8f8468', 1.9], s = p ? p.sun : ['#fff1d6', 2.6]; scene.fog.color.set(c); scene.fog.near = a; scene.fog.far = b; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2]; sun.color.set(s[0]); sun.intensity = s[1]; for (const o of wild) o.visible = !p; };
+  const mood = p => { paintSky(p); const s = p ? p.sun : ['#ffe7c2', 4.4]; scene.fog.color.set(p ? p.sky[2] : '#dfe3da'); [scene.fog.near, scene.fog.far] = p ? p.fog : [25, 95]; sun.color.set(s[0]); sun.intensity = s[1]; for (const o of wild) o.visible = !p; }; mood();
   return { slab, stack, sun, mood };
 }
 export function label(text, w = .5, h = .115, bg = '#fffdf6', fg = '#15181b') {

@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { I, GROUND, baseMat, box } from './world.js';
 import { modes, info, join, finishGeo, cellGeo, finFloor, rail } from './parts.js';
+import { twin, look, quality, onQuality, filmOn } from './gfx.js';
+import { grass, thin } from './nature.js';
 import { places, buildPlace } from './places.js';
 import { Plan, example, NX, NZ, X0, Z0, C, mid } from './plan.js';
 
@@ -23,19 +25,21 @@ export function createBuild(o) {
 
   /* ---------- where the lot is ---------- */
   let env = null, envKey = ''; const spot = m => 'frame-a-room-place-' + m;
-  function setEnv(save) { const k = X.env + X.m + X.near; if (save) try { localStorage.setItem(spot(X.m), JSON.stringify([X.env, X.near])); } catch {} if (k !== envKey) { env?.dispose(); env = buildPlace(X.env, X.m, X.near); envKey = k; scene.add(env.g); lot.material = env.lot; } env.g.visible = true; mood(places[X.env]); dirty(); }
+  function setEnv(save) { const k = X.env + X.m + X.near; if (save) try { localStorage.setItem(spot(X.m), JSON.stringify([X.env, X.near])); } catch {} if (k !== envKey) { env?.dispose(); env = buildPlace(X.env, X.m, X.near); envKey = k; scene.add(env.g); lot.material = env.lot; } env.g.visible = true; thin(env.field, inXR()); mood(places[X.env]); dirty(); }
   const loadEnv = m => { let e = m ? 'city' : 'suburb', n = true; try { const v = JSON.parse(localStorage.getItem(spot(m))); if (v && places[v[0]]) { e = v[0]; n = v[1] !== false; } } catch {} X.env = e; X.near = n; };
-  function moveTo(e, n) { warp(() => { X.env = e; X.near = n; setEnv(true); if (X.life) { const h = headPos(); if (!env.free(h.x, h.z)) place(0, 7.4, 0); } renderPanel(); }); }
+  function moveTo(e, n) { warp(() => { X.env = e; X.near = n; setEnv(true); if (X.life) { const h = headPos(); if (!env.free(h.x, h.z)) place(0, 7.4, 0); } draw(); renderPanel(); }); }
 
   /* ---------- drawing ---------- */
   const geos = {}, geo = (k, f) => geos[k] ??= join(f()), mats = {};
-  const mat = (name, layer) => mats[layer + name] ??= (() => { const m = baseMat[name].clone(); m.userData.o = m.opacity; m.userData.t = m.transparent; m.userData.layer = layer; fade(m); return m; })();
+  const mat = (name, layer) => mats[layer + name] ??= (() => { const m = twin(baseMat[name]); m.userData.name = name; m.userData.o = m.opacity; m.userData.t = m.transparent; m.userData.layer = layer; fade(m); return m; })();
   function fade(m) { const f = X.xray && FADE[m.userData.layer], v = f ? Math.min(f, m.userData.o) : m.userData.o, t = m.userData.t || !!f; if (m.transparent !== t) m.needsUpdate = true; m.opacity = v; m.transparent = t; m.depthWrite = !t; }
   const wipe = g => { for (const c of [...g.children]) { g.remove(c); c.dispose?.(); } };
   const itemGeo = id => geo(`i${X.m}${id}`, modes[X.m].items[id].geo), wallGeo = (t, part) => geo(`w${X.m}${t}${part}`, modes[X.m].walls[t][part]);
   // Working from above needs a clear view: hide the roof, the ceilings and any floor above the active one.
   const inner = () => { const k = X.tool && info(X.m, X.tool).kind; return !X.life && (X.page !== 'cat' && X.page !== 'issue' ? false : k !== 'roof' && !['Roof', 'Outside skin', 'Outdoors'].includes(modes[X.m].cats[X.cat][0])); };
   const roofItem = () => X.tool && modes[X.m].items[X.tool.slice(2)]?.at === 'roof' && X.tool[0] === 'i';
+  // Wall skins overlap by a hair. Their hidden end faces are collapsed so no seam shows.
+  const skinGeo = (t, f) => { const k = `x${X.m}${t}${f}`; if (!geos[k]) for (const { geo: g } of geo(k, () => finishGeo(X.m, t, f))) { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) if (Math.abs(n.getX(i)) > .9 && Math.abs(p.getX(i)) > 23.9 * I) p.setXYZ(i, 0, 40 * I, p.getZ(i - i % 3) - .3 * I); } return geos[k]; };
   function draw() {
     const p = X.p, d = p.d, M = p.M, cut = inner() && !roofItem(), max = cut ? X.lvl : 1, by = new Map(), put = (k, g, layer, m) => { const a = by.get(k + layer); if (a) a.ms.push(m); else by.set(k + layer, { g, layer, ms: [m] }); };
     const cg = k => geo('c' + k, cellGeo[k]);
@@ -49,7 +53,7 @@ export function createBuild(o) {
       }
       const vs = {}; for (const e in d.w[l]) {
         const w = d.w[l][e], W = M.walls[w.t], f = p.frame(e), m = m4(f.cx, y, f.cz, f.th); put('w' + w.t, wallGeo(w.t, 'core'), 'frame', m); if (W.fill) put('wf' + w.t, wallGeo(w.t, 'fill'), 'shell', m);
-        for (const s of ['a', 'b']) if (w[s]) { const q = p.frame(e, s); put('x' + w.t + w[s], geo(`x${X.m}${w.t}${w[s]}`, () => finishGeo(X.m, w.t, w[s])), 'shell', m4(q.cx, y, q.cz, q.th)); }
+        for (const s of ['a', 'b']) if (w[s]) { const q = p.frame(e, s); put('x' + w.t + w[s], skinGeo(w.t, w[s]), 'shell', m4(q.cx, y, q.cz, q.th, 1.0025)); }
         if (w.n && !W.hard) { const h = W.hole, k = 'n' + w.t; put(k, geo(k + X.m, () => (h ? [[-23, h[0] - 2, 2, M.H - 4], [h[1] + 2, 23, 2, M.H - 4]] : [[-23, 23, 2, M.H - 4]]).filter(a => a[1] - a[0] > 1).map(a => ['insul', box(...a, -1.4, 1.4)])), 'shell', m); }
         const [o2, ex, ez] = e.split(','), a = +ex, b = +ez; ((vs[`${a},${b}`] ??= {})[o2 === 'h' ? 'E' : 'S'] = e); ((vs[o2 === 'h' ? `${a + 1},${b}` : `${a},${b + 1}`] ??= {})[o2 === 'h' ? 'W' : 'N'] = e);
       }
@@ -61,9 +65,26 @@ export function createBuild(o) {
     for (const it of d.i) { if (it.hide) continue; const D = M.items[it.p]; if (D.at === 'roof' ? cut || !d.r.s : D.at !== 'ground' && it.l > max) continue; const q = p.pose(it); put('i' + it.p, itemGeo(it.p), 'item', m4(q.x, q.y, q.z, q.th)); if (it.p === 'stairs' && max && p.stairCells(it).over.every(c => p.cell(1, ...c))) put('rail', geo('rail' + X.m, () => rail(D.cells * C, M.ST, X.m ? 'metal' : 'trim')), 'item', m4(q.x, 0, q.z, q.th)); }
     X.runs = p.routes(); const lim = (max + 1) * M.ST - 1; for (const r of X.runs) for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i]; if (cut && Math.min(a[1], b[1]) > lim) continue; if (cut && r.sys === 'air') continue; const u = V(...a).multiplyScalar(I), v = V(...b).multiplyScalar(I), L = u.distanceTo(v); if (L < .005) continue;
       const g = r.box ? geo('ubox', () => [['duct', new THREE.BoxGeometry(2, 1, 1.7)]]) : geo('rod' + r.col, () => [[r.col, new THREE.CylinderGeometry(1, 1, 1, 8)]]); put(r.box ? 'ubox' : 'rod' + r.col, g, 'sys', new THREE.Matrix4().compose(u.clone().add(v).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(UP, v.clone().sub(u).normalize()), V(r.r * I, L + (r.box ? r.r * I : 0), r.r * I))); }
-    wipe(body); for (const { g, layer, ms } of by.values()) for (const part of g) { const n = new THREE.InstancedMesh(part.geo, mat(part.mat, layer), ms.length); ms.forEach((m, i) => n.setMatrixAt(i, m)); n.computeBoundingSphere(); n.castShadow = part.mat !== 'glass' && !(X.xray && FADE[layer]); n.receiveShadow = true; body.add(n); }
+    corners(p, max, cut, put); lawn(p); dim(d.r.s && !cut);
+    wipe(body); for (const { g, layer, ms } of by.values()) for (const part of g) { const n = new THREE.InstancedMesh(part.geo, mat(part.mat, layer), ms.length); ms.forEach((m, i) => n.setMatrixAt(i, m)); n.computeBoundingSphere(); n.castShadow = part.mat !== 'glass' && part.mat !== 'ao' && !(X.xray && FADE[layer]); n.receiveShadow = part.mat !== 'ao'; if (part.mat === 'ao') n.renderOrder = 1; body.add(n); }
     roof.visible = !!d.r.s && !X.m && !cut; if (roof.visible) drawRoof(); grid.position.y = (X.lvl ? M.ST + 1 : LOTY + .3) * I; grid.visible = !!X.tool && !X.xray || !p.cells(0).length; dirty();
   }
+  // Soft dark edges where surfaces meet. The film pass on computers does this by itself.
+  const strip = (x0, x1, P0, P1, a) => { const g = new THREE.BufferGeometry(), q = [[x0, P0], [x1, P0], [x1, P1], [x0, P0], [x1, P1], [x0, P1]]; g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap(([x, [y, z]]) => [x * I, y * I, z * I]), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q.flatMap(() => [0, 1, 0]), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q.flatMap(() => [0, 0]), 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(q.flatMap(([, v]) => [1, 1, 1, v === P0 ? a : 0]), 4)); return g; };
+  const raw = {}, aoGeo = (k, f) => raw[k] ??= [{ mat: 'ao', geo: f() }], joinAo = gs => { const g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'color']) { const s = gs[0].attributes[n].itemSize; g.setAttribute(n, new THREE.Float32BufferAttribute(gs.flatMap(q => [...q.attributes[n].array]), s)); } return g; };
+  const blob = () => { const P = [], C2 = [], n = 6, f = (i, j) => { const x = i / n * 2 - 1, z = j / n * 2 - 1, r = Math.hypot(Math.max(0, Math.abs(x) - .45), Math.max(0, Math.abs(z) - .45)) / .55; P.push(x * .62 * I, 0, z * .62 * I); C2.push(1, 1, 1, .5 * Math.max(0, 1 - r) ** 1.5); }; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (const [a, b] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) f(i + a, j + b); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C2, 4)); return g; };
+  function corners(p, max, cut, put) {
+    if (filmOn() || !quality.high || X.xray) return; const M = p.M; for (let l = 0; l <= max; l++) for (const e in p.d.w[l]) { const w = p.d.w[l][e], W = M.walls[w.t]; if (!W.hard && !w.a && !w.b || W.door) continue; for (const s of ['a', 'b']) { const q = p.frame(e, s), F = M.fins[w[s]], z = W.hf + (F ? F.t : 0) + .3, inn = p.inside(l, e, s), top = l * M.ST, at = m4(q.cx, top, q.cz, q.th); if (inn) { const ce = !cut && p.cell(l, ...p.sides(e)[s])?.k, k = `ai${X.m}${z}${!!ce}`; put(k, aoGeo(k, () => joinAo([strip(-24, 24, [.7, z], [.7, z + 15], .5), strip(-24, 24, [.6, z + .2], [15, z + .2], .4), ...(ce ? [strip(-24, 24, [M.ceil - .7, z], [M.ceil - .7, z + 15], .45), strip(-24, 24, [M.ceil - .6, z + .2], [M.ceil - 15, z + .2], .4)] : [])])), 'shell', at); } else if (!l && !p.cell(0, ...p.sides(e)[s])) { const k = `ao${X.m}${z}`; put(k, aoGeo(k, () => joinAo([strip(-24, 24, [LOTY + .4, z], [LOTY + .4, z + 26], .55), strip(-24, 24, [-3, z + 1.2], [18, z + 1.2], .35)])), 'shell', at); } } }
+    for (const it of p.d.i) { const D = M.items[it.p]; if (it.hide || D.at !== 'floor' && !(D.at === 'ground' && !D.flat) || it.l > max) continue; const q = p.pose(it), y = D.at === 'ground' ? LOTY + .5 : it.l * M.ST + .75; put('blob', aoGeo('blob', blob), 'shell', m4(q.x, y, q.z, q.th, D.size[0] * 1.15, 1, D.size[2] * 1.15)); }
+  }
+  // Rooms under a roof get less light from the sky.
+  const INDOOR = /^(p[A-Z]|tile|ceil|drywall|plank|carpet|sealed|cabinet|counter|linen|sofa|fabric|tile|white|black|mastic)/; let dark = false;
+  const dimOne = m => { if (m.isMeshStandardMaterial && INDOOR.test(m.userData.name)) { m.envMap = look.env; m.envMapIntensity = !dark ? 1 : /^(ceil|drywall)/.test(m.userData.name) ? 1.5 : .62; } }, dim = v => { dark = v; Object.values(mats).forEach(dimOne); }; look.listeners.push(() => Object.values(mats).forEach(dimOne));
+  // Grass on the open part of the lot.
+  let blades = null, bladeKey = ''; function lawn(p) { const on = quality.high && env && ['lawn'].includes(places[X.env].lot) && (X.life || !inXR()), g = p.d.i.filter(i => p.M.items[i.p].at === 'ground' && p.M.items[i.p].flat).map(i => p.bounds(i)), k = on ? JSON.stringify([Object.keys(p.d.c[0]).sort(), g, X.env]) : ''; if (k === bladeKey) return; bladeKey = k; if (blades) { root.remove(blades); blades.dispose(); blades = null; } if (!on) return; blades = grass(quality.post ? 9000 : 3500, [X0 * I, -X0 * I, Z0 * I, -Z0 * I], LOTY * I, '#93b356', (x, z) => { x /= I; z /= I; const c = cellOf({ x: Math.max(X0, Math.min(-X0 - 1, x)), z: Math.max(Z0, Math.min(-Z0 - 1, z)) }); return !p.cell(0, ...c) && !g.some(b => x > b.x0 - 2 && x < b.x1 + 2 && z > b.z0 - 2 && z < b.z1 + 2); }); root.add(blades); thin(blades, inXR()); }
+  onQuality.push(h => { if (env?.field) env.field.visible = h; if (X.on) { roofSig = ''; draw(); } });
+  // The ceiling light that shines on this spot, if there is one.
+  const lampAt = h => { let b = null, d = 4.2; for (const i of X.p.d.i) if (i.p === 'light') { const q = X.p.pose(i), v = V(q.x * I, (q.y - 9) * I, q.z * I), k = Math.hypot(v.x - h.x, v.z - h.z); if (k < d && v.y > h.y - .4 && v.y < h.y + 2) { d = k; b = v; } } return b; };
   // Pitched roofs over any floor plan: height rises with distance from the edge of the building.
   let roofSig = '';
   function drawRoof() {
@@ -80,7 +101,7 @@ export function createBuild(o) {
           // Triangular wall under a gable end.
           if (d.r.s !== 'hip' && q[k].in && (gz ? dj : di) && !inn(i + di, j + dj)) { const b = y0 - 7; quad(T.end, low[s], low[t], [a[t][0], b, a[t][2]], [a[s][0], b, a[s][2]]); } } }
     }
-    for (const [L, m] of [[T.top, d.r.c], [T.und, 'trim'], [T.end, gm]]) { if (!L.length) continue; const g = new THREE.BufferGeometry(), pos = L.flat().map(v => v * I), uv = L.flatMap(v => m === gm ? [(v[0] + v[2]) * I, v[1] * I] : [v[0] * I, v[2] * I]); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); const mm = mat(m, 'roof'); mm.side = THREE.DoubleSide; const n = new THREE.Mesh(g, mm); n.castShadow = !X.xray; n.receiveShadow = true; roof.add(n); }
+    for (const [L, m] of [[T.top, d.r.c], [T.und, 'trim'], [T.end, gm]]) { if (!L.length) continue; const g = new THREE.BufferGeometry(), pos = L.flat().map(v => v * I), uv = L.flatMap(v => m === gm ? [(v[0] + v[2]) * I, v[1] * I] : [v[0] * I, v[2] * I]); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); for (let i = 0; i < L.length; i += 3) { const a = V(...L[i]), n = V(...L[i + 1]).sub(a).cross(V(...L[i + 2]).sub(a)); if (m !== gm && Math.abs(n.x) > Math.abs(n.z)) for (let k = 0; k < 3; k++) uv.splice((i + k) * 2, 2, L[i + k][2] * I, L[i + k][0] * I); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); const mm = mat(m, 'roof'); mm.side = THREE.DoubleSide; const n = new THREE.Mesh(g, mm); n.castShadow = !X.xray; n.receiveShadow = true; roof.add(n); }
   }
 
   /* ---------- preview ---------- */
@@ -115,7 +136,7 @@ export function createBuild(o) {
     }
     if (D.kind === 'face' || D.kind === 'ins') {
       const ext = D.side === 'ext', w = wallHit(r, l, (e, s) => D.kind === 'ins' ? p.exterior(l, e) : p.inside(l, e, s) !== ext); if (!w) return null; const msg = D.kind === 'ins' ? p.canIns(l, w.e) : p.canFace(l, w.e, w.s, v), W = p.d.w[l][w.e], q = w.f; if (msg === '-') return { t: w.t, k: 'same', ok: true, g: [] };
-      return { t: w.t, k: id + w.e + w.s + l, ok: !msg, msg, g: [[D.kind === 'ins' || M.walls[W.t].bare ? wallGeo(W.t, 'core') : geo(`x${X.m}${W.t}${v}`, () => finishGeo(X.m, W.t, v)), m4(q.cx, y, q.cz, q.th, 1, 1, 1.02)]], do: () => { if (D.kind === 'ins') W.n = 1; else W[w.s] = v; } };
+      return { t: w.t, k: id + w.e + w.s + l, ok: !msg, msg, g: [[D.kind === 'ins' || M.walls[W.t].bare ? wallGeo(W.t, 'core') : skinGeo(W.t, v), m4(q.cx, y, q.cz, q.th, 1, 1, 1.02)]], do: () => { if (D.kind === 'ins') W.n = 1; else W[w.s] = v; } };
     }
     if (D.kind === 'roof') { const f = plane(r, y); if (!f || !inLot(f)) return null; return { t: f.t, k: id, ok: p.cells(0).length > 0, msg: 'Build something to cover first.', g: [], do: () => setRoof(v) }; }
     // Items
@@ -172,9 +193,9 @@ export function createBuild(o) {
   const setX = v => { X.xray = v; roofSig = ''; Object.values(mats).forEach(fade); draw(); };
 
   /* ---------- views ---------- */
-  const shade = () => sun(X.life || !inXR() ? 10.5 : 1.1, X.life || !inXR() ? .02 : .002);
+  const shade = () => { const big = X.life || !inXR(); env?.fake(!big); sun(big ? 26 : 1.1, big ? .03 : .002); };
   function layout() {
-    const small = inXR() && !X.life; root.visible = X.on; stand.visible = X.on && small; root.scale.setScalar(small ? SMALL : 1); root.position.set(0, small ? GROUND + (35.3 + 8 * SMALL) * I : 0, 0); root.rotation.y = small ? X.turn : 0; shade();
+    const small = inXR() && !X.life; thin(env?.field, inXR()); thin(blades, inXR()); root.visible = X.on; stand.visible = X.on && small; root.scale.setScalar(small ? SMALL : 1); root.position.set(0, small ? GROUND + (35.3 + 8 * SMALL) * I : 0, 0); root.rotation.y = small ? X.turn : 0; shade();
     if (!X.on) return; if (small) place(0, 1.02, 0); else if (X.life) { X.phys = 0; X.lvl = 0; const e = X.p.outline(0).find(([e]) => X.p.M.walls[X.p.d.w[0][e]?.t]?.door), f = e && X.p.frame(e[0], e[1] === 'a' ? 'b' : 'a'), far = X.m ? 100 : 70; if (f) place((f.cx + f.nx * far) * I, (f.cz + f.nz * far) * I, f.th); else place(0, 7.4, 0); } draw();
   }
   function view(life) { warp(() => { X.life = life; if (life) { X.tool = null; if (X.page === 'cat') X.page = 'main'; } gKey = '-'; preview(null); layout(); renderPanel(); }); }
@@ -219,8 +240,8 @@ export function createBuild(o) {
   return {
     X, root, orbit, panel, click, press, release, hover, leave, cancel, turn, floorAt, covered, layout, stand: stand2, aim: r => aim(local(r)), refresh,
     enter(m) { Object.assign(X, { on: true, m, p: new Plan(m, load(m)), page: 'start', tool: null, lvl: 0, rot: 0, xray: false, life: false, msg: '', hist: [], stroke: null, grab: null, turn: 0, phys: 0 }); Object.values(mats).forEach(fade); roofSig = ''; Object.assign(orbit, { yaw: .55, pitch: .72, dist: 15 }); X.checks = X.p.inspect(); mark(); loadEnv(m); setEnv(); layout(); },
-    exit() { cancel(); X.on = X.life = false; root.visible = stand.visible = false; if (env) env.g.visible = false; mood(); sun(6, .02); },
-    get env() { return env; }, free: (x, z) => env.free(x, z),
+    exit() { cancel(); X.on = X.life = false; root.visible = stand.visible = false; if (env) env.g.visible = false; if (blades) { root.remove(blades); blades.dispose(); blades = null; bladeKey = ''; } mood(); sun(6, .02); },
+    lampAt, get env() { return env; }, free: (x, z) => env.free(x, z),
     spin(v) { X.turn += v; root.rotation.y = X.turn; dirty(); },
     // Desktop and phone: look at the lot from above.
     camera(cam, t) { const { yaw, pitch, dist } = orbit; cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, .8 + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist); cam.rotation.set(-pitch, yaw, 0, 'YXZ'); },

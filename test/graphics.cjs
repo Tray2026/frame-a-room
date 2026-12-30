@@ -1,0 +1,5 @@
+// Graphics setting: high and fast both draw, switch from the menu, and the choice is remembered.
+const { open } = require('./lib.cjs'); const out = process.argv[2];
+(async () => { const { p, errs, close } = await open({}); const ok = (c, t) => { if (!c) throw Error(t); }, st = () => p.evaluate(() => { step(2, 16, true); let n = 0; lesson.scene.traverse(o => { if (o.material?.normalMap) n++; }); return { high: lesson.gfx.quality.high, n, film: lesson.gfx.filmOn() }; });
+  await p.evaluate(() => step(5)); let s = await st(); ok(s.high && s.film && s.n > 3, 'high: ' + JSON.stringify(s)); await p.click('[data-id=Q]'); await p.evaluate(() => step(5)); s = await st(); ok(!s.high && !s.film && s.n === 0, 'fast: ' + JSON.stringify(s)); if (out) await p.screenshot({ path: out + '/fast.png' });
+  await p.reload(); await p.evaluate(() => step(5)); s = await st(); ok(!s.high, 'setting was not remembered'); await p.click('[data-id=Q]'); s = await st(); ok(s.high && s.n > 3, 'did not return to high'); console.log('graphics PASS errors', errs); await close(); if (errs.length) process.exit(1); })().catch(e => { console.error('graphics FAIL', e.message); process.exit(1); });

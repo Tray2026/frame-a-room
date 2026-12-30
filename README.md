@@ -34,6 +34,12 @@ Pipes, wires and ducts connect on their own once a source is placed. **Inspect**
 
 **Location** moves the lot to a suburb, city, country, desert, beach or mountain setting, each with its own neighboring buildings and a note on how that place affects construction. Neighbors can be turned off. On a screen, neighbors that block the view of the lot are hidden until the camera moves.
 
+## Graphics
+
+Surfaces use generated color, relief and roughness textures. A cloud sky lights the scene and reflects in glass, and buildings, trees and grass cast or catch real shadows. Computers also get ambient shading, bloom and film-style color. Headsets and phones skip that last step to keep the frame rate up.
+
+**Graphics: high / fast** is in the main menu. If the game runs slowly for a few seconds it switches to fast by itself, unless the player has picked a setting.
+
 ## Change it
 
 - `src/lessons.js`: the lesson list, and the foundation, plans and hazards lessons. Add a new lesson to the list at the bottom.
@@ -47,6 +53,8 @@ Pipes, wires and ducts connect on their own once a source is placed. **Inspect**
 - `src/plan.js`: build mode rules, automatic pipe and wire routes, the inspector, and the two finished examples
 - `src/build.js`: build mode drawing, pointing, editing and menus
 - `src/places.js`: build mode locations, neighboring buildings, streets and scenery
+- `src/gfx.js`: surface textures, sky, lighting, computer-only film effects and the graphics setting
+- `src/nature.js`: trees, bushes and grass
 - `src/world.js`: materials and surroundings
 - `src/main.js`: controls, sign and movement
 

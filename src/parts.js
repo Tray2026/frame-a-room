@@ -2,6 +2,8 @@
 // Items face +z. Floor items are centered on their footprint, wall items have their back at z = 0, ceiling items hang down from y = 0.
 import * as THREE from 'three';
 import { I, baseMat, box, merge, sheet, holed } from './world.js';
+import { leafBall, leafMat } from './nature.js';
+import { wide } from './gfx.js';
 import { rod, pipe, range } from './trades.js';
 
 /* ---------- extra materials ---------- */
@@ -14,13 +16,15 @@ M('tilewall', { map: pattern(128, 128, bond('#b9c4c4', ['#e4eeee', '#dde9ea'], 4
 M('tilefloor', { map: pattern(128, 128, (g, w, h) => { g.fillStyle = '#aab0ae'; g.fillRect(0, 0, w, h); g.fillStyle = '#d5dad6'; g.fillRect(2, 2, w - 4, h - 4); }, 12, 12), roughness: .35 });
 M('ceilgrid', { map: pattern(128, 128, (g, w, h) => { g.fillStyle = '#c9cbc8'; g.fillRect(0, 0, w, h); g.fillStyle = '#f3f3ee'; g.fillRect(4, 4, w - 8, h - 8); }, 24, 24) });
 for (const [k, c] of [['sideWhite', '#f1efe6'], ['sideBlue', '#5f7f96'], ['sideGreen', '#71866a'], ['sideRed', '#96392f'], ['stucco', '#d9c7a3'], ['pWhite', '#f5f4ee'], ['pSage', '#a9b89a'], ['pBlue', '#8fb0c6'], ['pWarm', '#ecd49a'], ['pClay', '#cf8f73'], ['carpet', '#8d8377'], ['carpetC', '#4f6170'], ['roofGray', '#4b5054'], ['roofBrown', '#6e4c38'], ['lawn', '#7f9b58'], ['paver', '#b5b1a6'], ['leaf', '#4f7a3f'], ['trunk', '#6d5540'], ['linen', '#e8e6df'], ['sofa', '#54708a']]) M(k, { color: c });
-M('panelM', { color: '#8b98a0', roughness: .4, metalness: .4 }); M('roofMetal', { color: '#5d7f78', roughness: .4, metalness: .4 }); M('sealed', { color: '#9fa19d', roughness: .3 }); M('glow', { color: '#fff6d8', emissive: '#ffe9a8', emissiveIntensity: .9 }); M('exitR', { color: '#d8281c', emissive: '#d8281c', emissiveIntensity: .6 });
+baseMat.leaf = leafMat('#9cc766'); wide(baseMat.lawn); M('panelM', { color: '#8b98a0', roughness: .4, metalness: .4 }); M('roofMetal', { color: '#5d7f78', roughness: .4, metalness: .4 }); M('sealed', { color: '#9fa19d', roughness: .3 }); M('glow', { color: '#fff6d8', emissive: '#ffe9a8', emissiveIntensity: 2.6 }); M('exitR', { color: '#d8281c', emissive: '#d8281c', emissiveIntensity: 1.6 });
 
 /* ---------- helpers ---------- */
-const b = (m, ...a) => [m, box(...a)], r = (m, p, q, rad, n = 12) => [m, rod(p, q, rad, n)], ball = (m, x, y, z, s) => { const g = new THREE.IcosahedronGeometry(s * I, 1); g.translate(x * I, y * I, z * I); return [m, g]; };
+const b = (m, ...a) => [m, box(...a)], r = (m, p, q, rad, n = 12) => [m, rod(p, q, rad, n)], ball = (m, x, y, z, s) => { if (m === 'leaf') return [m, leafBall(x * I, y * I, z * I, s * I * 1.15, 24)]; const g = new THREE.IcosahedronGeometry(s * I, 1); g.translate(x * I, y * I, z * I); return [m, g]; };
 // Join a [material, geometry] list into one geometry per material.
+const FLATUV = new Set(['brickwall', 'blockwall', 'tilewall', 'tilefloor', 'ceilgrid', 'sideWhite', 'sideBlue', 'sideGreen', 'sideRed']);
+function level(g) { const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = Math.abs(n.getX(i)), y = Math.abs(n.getY(i)), z = Math.abs(n.getZ(i)); if (y > .5) u.setXY(i, p.getX(i), p.getZ(i)); else u.setXY(i, x > z ? p.getZ(i) : p.getX(i), p.getY(i)); } }
 export function join(list) {
-  const by = {}; for (const [m, g0] of list) { const g = g0.index ? g0.toNonIndexed() : g0; for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); (by[m] ??= []).push(g); }
+  const by = {}; for (const [m, g0] of list) { const g = g0.index ? g0.toNonIndexed() : g0; if (FLATUV.has(m)) level(g); for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); (by[m] ??= []).push(g); }
   return Object.entries(by).map(([mat, gs]) => ({ mat, geo: gs.length > 1 ? merge(gs) : gs[0] }));
 }
 
