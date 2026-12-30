@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { I, GROUND, baseMat, box } from './world.js';
 import { modes, info, join, finishGeo, cellGeo, finFloor, rail } from './parts.js';
+import { places, buildPlace } from './places.js';
 import { Plan, example, NX, NZ, X0, Z0, C, mid } from './plan.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), SMALL = 1 / 12, LOTY = -5.7;
@@ -9,8 +10,8 @@ const m4 = (x, y, z, th = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().comp
 const FADE = { shell: .1, frame: .35, roof: .08 }, BEAD = { elec: '#ffd21a', water: '#2c8fe0', hot: '#e0402c', drain: '#8a6d3b', air: '#7fd8ff', ret: '#ff9a4a', fire: '#2c8fe0' };
 
 export function createBuild(o) {
-  const { scene, inXR, snd, tween, dirty, renderPanel, place, warp, toLesson, H, sun } = o;
-  const X = { on: false, m: 0, p: null, page: 'start', cat: 0, tool: null, lvl: 0, rot: 0, xray: false, life: false, msg: '', hist: [], stroke: null, issue: 0, grab: null, checks: [], hand: 0, turn: 0, busy: false, phys: 0 };
+  const { scene, inXR, snd, tween, dirty, renderPanel, place, warp, toLesson, H, sun, mood, headPos } = o;
+  const X = { on: false, m: 0, p: null, page: 'start', cat: 0, tool: null, lvl: 0, rot: 0, xray: false, life: false, msg: '', hist: [], stroke: null, issue: 0, grab: null, checks: [], hand: 0, env: 'suburb', near: true, turn: 0, busy: false, phys: 0 };
   const orbit = { yaw: .55, pitch: .72, dist: 15 };
   const root = new THREE.Group(), body = new THREE.Group(), roof = new THREE.Group(), ghost = new THREE.Group(), stand = new THREE.Group(); root.add(body, roof, ghost); root.visible = stand.visible = false; scene.add(root, stand);
 
@@ -19,6 +20,12 @@ export function createBuild(o) {
   const gp = []; for (let x = 0; x <= NX; x++) gp.push(X0 + x * C, 0, Z0, X0 + x * C, 0, -Z0); for (let z = 0; z <= NZ; z++) gp.push(X0, 0, Z0 + z * C, -X0, 0, Z0 + z * C);
   const grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(gp.map(v => v * I), 3)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .55, fog: false })); root.add(grid);
   for (const [g, m] of [[box(-25, 25, 0, 34, -20, 20), 'stud'], [box(-27, 27, 34, 35.3, -22, 22), 'osb']]) { const s = new THREE.Mesh(g, baseMat[m]); s.castShadow = s.receiveShadow = true; stand.add(s); } stand.position.y = GROUND;
+
+  /* ---------- where the lot is ---------- */
+  let env = null, envKey = ''; const spot = m => 'frame-a-room-place-' + m;
+  function setEnv(save) { const k = X.env + X.m + X.near; if (save) try { localStorage.setItem(spot(X.m), JSON.stringify([X.env, X.near])); } catch {} if (k !== envKey) { env?.dispose(); env = buildPlace(X.env, X.m, X.near); envKey = k; scene.add(env.g); lot.material = env.lot; } env.g.visible = true; mood(places[X.env]); dirty(); }
+  const loadEnv = m => { let e = m ? 'city' : 'suburb', n = true; try { const v = JSON.parse(localStorage.getItem(spot(m))); if (v && places[v[0]]) { e = v[0]; n = v[1] !== false; } } catch {} X.env = e; X.near = n; };
+  function moveTo(e, n) { warp(() => { X.env = e; X.near = n; setEnv(true); if (X.life) { const h = headPos(); if (!env.free(h.x, h.z)) place(0, 7.4, 0); } renderPanel(); }); }
 
   /* ---------- drawing ---------- */
   const geos = {}, geo = (k, f) => geos[k] ??= join(f()), mats = {};
@@ -144,7 +151,7 @@ export function createBuild(o) {
   }
   function apply(t) { if (!t) return; if (!t.ok && !t.del) { snd.bad(); say(t.msg || ''); return; } change(t.do); snd.hit(); say(''); }
   function press(i, r) {
-    if (X.busy) return false; X.hand = i; const q = local(r); if (!X.tool) { const h = !['start', 'sure'].includes(X.page) && itemHit(q), w = h && !X.life && inner() ? null : h && wallHit(q, X.lvl, () => true); if (!h || (w && w.t < h.t - 3) || (h.it.p === 'stairs')) return false; h.it.hide = 1; X.grab = { it: h.it, id: 'i:' + h.it.p }; X.rot = h.it.r || 0; draw(); hover(i, r); snd.tap(); o.pulse(i, .3, 30); say('Let go where you want it.', true); return true; }
+    if (X.busy) return false; X.hand = i; const q = local(r); if (!X.tool) { const h = !['start', 'sure', 'where'].includes(X.page) && itemHit(q), w = h && !X.life && inner() ? null : h && wallHit(q, X.lvl, () => true); if (!h || (w && w.t < h.t - 3) || (h.it.p === 'stairs')) return false; h.it.hide = 1; X.grab = { it: h.it, id: 'i:' + h.it.p }; X.rot = h.it.r || 0; draw(); hover(i, r); snd.tap(); o.pulse(i, .3, 30); say('Let go where you want it.', true); return true; }
     const t = aim(q); if (!t) return false; const D = X.tool !== 'erase' && info(X.m, X.tool); if (!t.ok && !t.del) { apply(t); return inXR(); }
     if (D && ['cell', 'fin', 'under', 'edge'].includes(D.kind)) { X.stroke = { c: t.c, e: t.e }; hover(i, r); return true; } if (D && (D.kind === 'face' || D.kind === 'ins')) { X.stroke = { paint: 1 }; if (t.g.length) apply(t); return true; } X.stroke = { one: 1 }; hover(i, r); return true;
   }
@@ -180,8 +187,9 @@ export function createBuild(o) {
   const used = d => d && Object.keys(d.c[0]).length > 0;
   function panel() {
     const M = modes[X.m], P = { pill: 'Menu', title: `${M.name} build`, body: '', note: X.msg, good: X.good, count: '', progress: 0, grid: 2, buttons: [] }, bad = fails(), done = X.checks.length - bad.length, B = (id, label, alt = 1) => ({ id, label, alt }), one = X.p && !X.p.cells(1).length && X.lvl === 0 ? 'Floor 2' : `Floor ${X.lvl ? 1 : 2}`;
-    if (X.page === 'start') { const s = used(X.p.d); return { ...P, body: s ? `Your ${M.what} is saved. Keep going, or start another.` : `Design your own ${M.what}. Lay the floor, put up walls, add the systems, then have it inspected.`, buttons: [...(s ? [B('b-go', 'Continue', 0)] : []), B('b-new0', 'Empty lot', s), B('b-new1', 'Framed starter', s), B('b-new2', 'Finished example', s)] }; }
+    if (X.page === 'start') { const s = used(X.p.d); return { ...P, body: s ? `Your ${M.what} is saved. Keep going, or start another.` : `Design your own ${M.what}. Lay the floor, put up walls, add the systems, then have it inspected.`, buttons: [...(s ? [B('b-go', 'Continue', 0)] : []), B('b-new0', 'Empty lot', s), B('b-new1', 'Framed starter', s), B('b-new2', 'Finished example', s), B('b-where', `Location: ${places[X.env].n}`)] }; }
     if (X.page === 'sure') return { ...P, body: `This replaces your saved ${M.what}.`, buttons: [B('b-yes', 'Replace it', 0), B('b-start', 'Keep mine')] };
+    if (X.page === 'where') return { ...P, title: 'Location', body: places[X.env].tip, buttons: [...Object.keys(places).map(k => B('e' + k, (k === X.env ? '✓ ' : '') + places[k].n, 0)), B('b-near', X.near ? 'Neighbors: on' : 'Neighbors: off'), B('b-from', 'Back')] };
     P.progress = done / X.checks.length; P.count = `${done}/${X.checks.length} checks`; P.wide = 1;
     if (X.page === 'cat') {
       const [n, ids] = M.cats[X.cat], D = X.tool && X.tool !== 'erase' ? info(X.m, X.tool) : null, all = D && (['face', 'ins', 'fin', 'under'].includes(D.kind) || (D.kind === 'edge' && LINE.includes(D.v))), rot = D && D.kind === 'item' && D.at !== 'wall';
@@ -191,16 +199,17 @@ export function createBuild(o) {
     if (X.page === 'tools') { P.title = 'Tools'; P.body = 'X-ray shows the pipes, wires and ducts. Run systems sends power, water and air through them.'; P.buttons = [B('b-xray', X.xray ? 'X-ray off' : 'X-ray on', 0), B('b-run', 'Run systems', 0), B('b-lvl', one, 0), B('b-start', 'Start over'), B('b-undo', 'Undo'), B('b-back', 'Back')]; return P; }
     if (X.page === 'issue') { const c = bad[X.issue]; P.title = c ? 'Inspection' : 'Approved'; P.grid = 2; P.wide = 0; if (!c) { P.body = `Every check passes. Your ${M.what} is ready to use. A real inspector checks far more than this game does.`; P.buttons = [B('b-life', X.life ? 'See the whole lot' : 'Step inside', 0), B('b-run', 'Run systems', 0), B('b-back', 'Back')]; return P; }
       P.kicker = `To fix: ${X.issue + 1} of ${bad.length}`; P.body = `${c.t}. ${c.msg}`; P.buttons = [B('b-fix', `Open ${c.cat}`, 0), B('b-next', 'Next item', 0), B('b-learn', 'Go to the lesson'), B('b-back', 'Back')]; return P; }
-    P.title = `Your ${M.what}`; P.body = bad.length ? `Next: ${bad[0].t.toLowerCase()}. ${bad[0].msg}` : 'Every check passes. Select Inspect to finish.'; if (X.life) P.body += ' You can grab and move furniture.'; P.buttons = [...M.cats.map((c, i) => B('c' + i, c[0], 0)), B('b-life', X.life ? 'See the lot' : 'Step inside'), B('b-inspect', 'Inspect'), B('b-tools', 'Tools'), B('b-undo', 'Undo')]; return P;
+    P.title = `Your ${M.what}`; P.body = bad.length ? `Next: ${bad[0].t.toLowerCase()}. ${bad[0].msg}` : 'Every check passes. Select Inspect to finish.'; if (X.life) P.body += ' You can grab and move furniture.'; P.buttons = [...M.cats.map((c, i) => B('c' + i, c[0], 0)), B('b-life', X.life ? 'See the lot' : 'Step inside'), B('b-inspect', 'Inspect'), B('b-tools', 'Tools'), B('b-undo', 'Undo'), B('b-where', 'Location')]; return P;
   }
   function click(id) {
     if (X.busy) return; const P = X.p; X.msg = ''; X.good = false; cancel(); gKey = '-';
     if (id[0] === 'c') { X.cat = +id.slice(1); X.page = 'cat'; X.tool = null; }
+    else if (id[0] === 'e') { const k = id.slice(1); if (k !== X.env) moveTo(k, X.near); return; }
     else if (id[0] === 'p') { const t = id.slice(1); X.tool = X.tool === t ? null : t; if (X.tool && info(X.m, t).kind === 'roof') { if (!P.cells(0).length) X.msg = 'Build something to cover first.'; else { change(() => setRoof(t.slice(2))); snd.hit(); } } }
     else switch (id.slice(2)) {
       case 'go': X.page = 'main'; break; case 'new0': case 'new1': case 'new2': X.want = +id.slice(-1); if (used(P.d)) { X.page = 'sure'; break; } // falls through
       case 'yes': X.hist = []; X.p = X.want ? example(X.m, X.want === 2 ? 9 : 1).p : new Plan(X.m); X.lvl = 0; X.tool = null; X.page = X.want === 2 ? 'main' : 'cat'; X.cat = X.want === 1 ? 2 : 0; if (X.want === 0) X.tool = 'c'; keep(); break;
-      case 'start': X.page = 'start'; X.tool = null; if (X.life) { X.life = false; layout(); } break; case 'back': X.page = 'main'; X.tool = null; break; case 'tools': X.page = 'tools'; X.tool = null; break; case 'inspect': X.page = 'issue'; X.issue = 0; if (!fails().length) snd.good(); break;
+      case 'start': X.page = 'start'; X.tool = null; if (X.life) { X.life = false; layout(); } break; case 'back': X.page = 'main'; X.tool = null; break; case 'where': X.from = X.page; X.page = 'where'; X.tool = null; break; case 'from': X.page = X.from || 'main'; break; case 'near': moveTo(X.env, !X.near); return; case 'tools': X.page = 'tools'; X.tool = null; break; case 'inspect': X.page = 'issue'; X.issue = 0; if (!fails().length) snd.good(); break;
       case 'next': X.issue = (X.issue + 1) % Math.max(1, fails().length); break; case 'fix': { const c = fails()[X.issue]; X.cat = modes[X.m].cats.findIndex(k => k[0] === c.cat); X.page = 'cat'; X.tool = null; if (c.at) X.lvl = c.at[1] >= P.M.ST ? 1 : 0; break; } case 'learn': return toLesson(fails()[X.issue].lesson);
       case 'turn': turn(); break; case 'all': doAll(); return; case 'erase': X.tool = X.tool === 'erase' ? null : 'erase'; break; case 'lvl': if (!X.lvl && !P.cells(0).length) X.msg = 'Lay floor 1 first.'; else X.lvl = 1 - X.lvl; break;
       case 'undo': { const h = X.hist.pop(); if (h) { X.p = new Plan(X.m, JSON.parse(h)); if (X.lvl && !X.p.cells(0).length) X.lvl = 0; keep(); } else X.msg = 'Nothing to undo.'; break; } case 'xray': setX(!X.xray); break; case 'run': run(); return; case 'life': view(!X.life); return;
@@ -209,12 +218,13 @@ export function createBuild(o) {
   }
   return {
     X, root, orbit, panel, click, press, release, hover, leave, cancel, turn, floorAt, covered, layout, stand: stand2, aim: r => aim(local(r)), refresh,
-    enter(m) { Object.assign(X, { on: true, m, p: new Plan(m, load(m)), page: 'start', tool: null, lvl: 0, rot: 0, xray: false, life: false, msg: '', hist: [], stroke: null, grab: null, turn: 0, phys: 0 }); Object.values(mats).forEach(fade); roofSig = ''; Object.assign(orbit, { yaw: .55, pitch: .72, dist: 15 }); X.checks = X.p.inspect(); mark(); layout(); },
-    exit() { cancel(); X.on = X.life = false; root.visible = stand.visible = false; sun(6, .02); },
+    enter(m) { Object.assign(X, { on: true, m, p: new Plan(m, load(m)), page: 'start', tool: null, lvl: 0, rot: 0, xray: false, life: false, msg: '', hist: [], stroke: null, grab: null, turn: 0, phys: 0 }); Object.values(mats).forEach(fade); roofSig = ''; Object.assign(orbit, { yaw: .55, pitch: .72, dist: 15 }); X.checks = X.p.inspect(); mark(); loadEnv(m); setEnv(); layout(); },
+    exit() { cancel(); X.on = X.life = false; root.visible = stand.visible = false; if (env) env.g.visible = false; mood(); sun(6, .02); },
+    get env() { return env; }, free: (x, z) => env.free(x, z),
     spin(v) { X.turn += v; root.rotation.y = X.turn; dirty(); },
     // Desktop and phone: look at the lot from above.
     camera(cam, t) { const { yaw, pitch, dist } = orbit; cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, .8 + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist); cam.rotation.set(-pitch, yaw, 0, 'YXZ'); },
-    tick(now) { if (beacon.visible) { const s = (X.life ? 1 : 1.8) * (1 + .25 * Math.sin(now * 5)); beacon.scale.setScalar(s); beacon.rotation.y = now * 2; } },
+    tick(now, cam) { env.clear(cam); if (beacon.visible) { const s = (X.life ? 1 : 1.8) * (1 + .25 * Math.sin(now * 5)); beacon.scale.setScalar(s); beacon.rotation.y = now * 2; } },
     get over() { return !X.life; },
   };
 }

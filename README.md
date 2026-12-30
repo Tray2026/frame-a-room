@@ -32,6 +32,8 @@ Pick Residential or Commercial. In VR the lot sits on a table as a small model. 
 
 Pipes, wires and ducts connect on their own once a source is placed. **Inspect** lists what is missing, points to it, and names the lesson that teaches it. One building per mode is saved in the browser.
 
+**Location** moves the lot to a suburb, city, country, desert, beach or mountain setting, each with its own neighboring buildings and a note on how that place affects construction. Neighbors can be turned off. On a screen, neighbors that block the view of the lot are hidden until the camera moves.
+
 ## Change it
 
 - `src/lessons.js`: the lesson list, and the foundation, plans and hazards lessons. Add a new lesson to the list at the bottom.
@@ -44,6 +46,7 @@ Pipes, wires and ducts connect on their own once a source is placed. **Inspect**
 - `src/parts.js`: build mode catalogue, with every part, finish and roof
 - `src/plan.js`: build mode rules, automatic pipe and wire routes, the inspector, and the two finished examples
 - `src/build.js`: build mode drawing, pointing, editing and menus
+- `src/places.js`: build mode locations, neighboring buildings, streets and scenery
 - `src/world.js`: materials and surroundings
 - `src/main.js`: controls, sign and movement
 

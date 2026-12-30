@@ -6,7 +6,7 @@ export const GROUND = -6 * I;
 
 function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
 let seed = 7; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-function tex(w, h, draw) {
+export function tex(w, h, draw) {
   const t = new THREE.CanvasTexture(canvas(w, h, draw));
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -15,7 +15,7 @@ const wood = (base, dark) => tex(512, 128, (g, w, h) => {
   for (let i = 0; i < 70; i++) { g.strokeStyle = dark; g.globalAlpha = .05 + R() * .16; g.lineWidth = .5 + R() * 2.5; const y = R() * h, a = R() * 5; g.beginPath(); for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x / w * Math.PI * 2) * a); g.stroke(); }
   for (let i = 0; i < 3; i++) { g.globalAlpha = .35; g.fillStyle = dark; g.beginPath(); g.ellipse(R() * w, R() * h, 9, 5, 0, 0, 7); g.fill(); }
 });
-const speck = (base, cols, n, s, a = .5) => tex(256, 256, (g, w, h) => {
+export const speck = (base, cols, n, s, a = .5) => tex(256, 256, (g, w, h) => {
   g.fillStyle = base; g.fillRect(0, 0, w, h); g.globalAlpha = a;
   for (let i = 0; i < n; i++) { g.save(); g.fillStyle = cols[i % cols.length]; g.translate(R() * w, R() * h); g.rotate(R() * 3); g.fillRect(0, 0, s * (1 + R() * 3), s * (.4 + R())); g.restore(); }
 });
@@ -80,21 +80,25 @@ export function sideSheet(z0, z1, y0, y1, x0, x1, h) { return sheet(z0, z1, y0, 
 
 export function buildSite(scene) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, map: tex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#4d8fc4'); l.addColorStop(.42, '#a9cfe4'); l.addColorStop(.5, '#e9e6d6'); l.addColorStop(1, '#cfc9ae'); g.fillStyle = l; g.fillRect(0, 0, w, h); }) }));
+  const wild = [], skyTex = c => tex(8, 256, (g, w, h) => { const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, c[0]); l.addColorStop(.42, c[1]); l.addColorStop(.5, c[2]); l.addColorStop(1, c[2]); g.fillStyle = l; g.fillRect(0, 0, w, h); });
   scene.add(sky); scene.fog = new THREE.Fog('#dcdfd4', 25, 85);
   const flat = (r, m, y, s) => { const g = new THREE.CircleGeometry(r, 40); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i)); const o = new THREE.Mesh(g, m); o.position.y = y; o.receiveShadow = true; scene.add(o); return o; };
-  flat(88, baseMat.grass, GROUND - .02); flat(6.2, baseMat.dirt, GROUND);
+  wild.push(flat(88, baseMat.grass, GROUND - .02), flat(6.2, baseMat.dirt, GROUND));
   const slab = new THREE.Mesh(box(-74, 74, -8, 0, -122, 2), baseMat.concrete); slab.receiveShadow = true; scene.add(slab);
   const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
   // lumber stack, fence and trees
   const st = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) st.push(box(-190, -94, -4.4 + r * 1.6, -2.9 + r * 1.6, 20 + c * 5.6, 25.4 + c * 5.6)); for (const x of [-180, -104]) st.push(box(x, x + 3.5, -6, -4.5, 20, 60)); const stack = add(merge(st), baseMat.stud);
   const sh = []; for (let r = 0; r < 9; r++) sh.push(box(136, 184, -4 + r * .5, -3.55 + r * .5, -40, 56)); add(merge(sh), baseMat.osb).userData.keep = true;
-  const f = []; for (let i = -9; i < 9; i++) { f.push(box(i * 60, i * 60 + 4, -6, 44, -500, -496)); for (const y of [12, 32]) f.push(box(i * 60, i * 60 + 60, y, y + 5, -496, -495)); } add(merge(f), baseMat.trim);
+  const f = []; for (let i = -9; i < 9; i++) { f.push(box(i * 60, i * 60 + 4, -6, 44, -500, -496)); for (const y of [12, 32]) f.push(box(i * 60, i * 60 + 60, y, y + 5, -496, -495)); } wild.push(add(merge(f), baseMat.trim));
   const tr = [], le = [];
   for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + R() * .15, d = 19 + R() * 16, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 2.2 + R() * 2.4; const t = new THREE.CylinderGeometry(.14, .22, h, 6); t.translate(x, h / 2 + GROUND, z); tr.push(t); for (let k = 0; k < 3; k++) { const b = new THREE.IcosahedronGeometry(1.1 + R() * .8, 1); b.translate(x + R() * 1.4 - .7, h + .4 + k * .75, z + R() * 1.4 - .7); le.push(b); } }
-  add(merge(tr), new THREE.MeshStandardMaterial({ color: '#6d5540', roughness: 1 })).castShadow = false; add(merge(le), new THREE.MeshStandardMaterial({ color: '#5c7f45', roughness: 1, flatShading: true })).castShadow = false;
-  scene.add(new THREE.HemisphereLight('#dcecf8', '#8f8468', 1.9));
+  for (const o of [add(merge(tr), new THREE.MeshStandardMaterial({ color: '#6d5540', roughness: 1 })), add(merge(le), new THREE.MeshStandardMaterial({ color: '#5c7f45', roughness: 1, flatShading: true }))]) { o.castShadow = false; wild.push(o); }
+  const hemi = new THREE.HemisphereLight('#dcecf8', '#8f8468', 1.9), day = sky.material.map; scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.position.set(5, 9, 7); sun.target.position.set(0, 1, -1.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
-  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target); return { slab, stack, sun };
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target);
+  // Swap sky, fog and light for a build mode place. No argument puts the lesson site back.
+  const mood = p => { if (sky.material.map !== day) sky.material.map.dispose(); sky.material.map = p ? skyTex(p.sky) : day; const [c, a, b] = p ? p.fog : ['#dcdfd4', 25, 85], h = p ? p.hemi : ['#dcecf8', '#8f8468', 1.9], s = p ? p.sun : ['#fff1d6', 2.6]; scene.fog.color.set(c); scene.fog.near = a; scene.fog.far = b; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2]; sun.color.set(s[0]); sun.intensity = s[1]; for (const o of wild) o.visible = !p; };
+  return { slab, stack, sun, mood };
 }
 export function label(text, w = .5, h = .115, bg = '#fffdf6', fg = '#15181b') {
   const c = canvas(512, Math.round(512 * h / w), (g, W, H) => { g.fillStyle = bg; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, 22); g.fill(); g.fillStyle = fg; let s = H * .56; do g.font = `700 ${s}px system-ui,Roboto,sans-serif`; while (g.measureText(text).width > W - 36 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2); });

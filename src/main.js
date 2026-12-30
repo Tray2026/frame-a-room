@@ -88,7 +88,8 @@ const farOff = () => { if (BM.X.on) return true; const s = stations[cur() ? side
 function walk(x, y, dt) {
   const m = Math.hypot(x, y); still = m < .15 ? still + dt : 0; vign.visible = inXR() && m >= .15; if (m < .15 || moving) return;
   const d = camera.getWorldDirection(V()); d.y = 0; if (d.lengthSq() < 1e-6) return; d.normalize(); const v = 1.9 * dt * Math.min(1, (m - .15) / .75) / m, h = headPos();
-  let dx = (d.x * y - d.z * x) * v, dz = (d.z * y + d.x * x) * v; const r = Math.hypot(h.x + dx, h.z + dz); if (r > 11 && r > Math.hypot(h.x, h.z)) return;
+  let dx = (d.x * y - d.z * x) * v, dz = (d.z * y + d.x * x) * v; if (BM.X.on) { const F = BM.free; if (F(h.x, h.z)) { if (!F(h.x + dx, h.z + dz)) { if (F(h.x + dx, h.z)) dz = 0; else if (F(h.x, h.z + dz)) dx = 0; else return; } } else if (Math.hypot(h.x + dx, h.z + dz) > Math.hypot(h.x, h.z)) return; rig.position.x += dx; rig.position.z += dz; return; }
+  const r = Math.hypot(h.x + dx, h.z + dz); if (r > 11 && r > Math.hypot(h.x, h.z)) return;
   rig.position.x += dx; rig.position.z += dz;
 }
 function runGround(dt) {
@@ -229,7 +230,7 @@ function click(id) {
   }
 }
 const setSun = (r, nb) => { const c = site.sun.shadow.camera; Object.assign(c, { left: -r, right: r, top: r, bottom: r === 6 ? -5 : -r, near: 1, far: r > 6 ? 40 : 24 }); c.updateProjectionMatrix(); site.sun.shadow.normalBias = nb; site.sun.target.position.set(0, 1, r === 6 ? -1.5 : 0); site.sun.position.set(5, 9, r === 6 ? 7 : 8).multiplyScalar(r > 6 ? 1.7 : 1); dirty(); };
-const BM = createBuild({ scene, inXR, snd, tween, dirty, renderPanel, place, warp, H, sun: setSun, pulse: (...a) => pulse(...a), toLesson: id => warp(() => load(lessons.findIndex(l => l.id === id))) });
+const BM = createBuild({ scene, inXR, snd, tween, dirty, renderPanel, place, warp, H, headPos, mood: site.mood, sun: setSun, pulse: (...a) => pulse(...a), toLesson: id => warp(() => load(lessons.findIndex(l => l.id === id))) });
 const ctx = { B, tween, ease, wait, snd, dirty, drop, flow };
 function findHit(mesh) { const s = cur(); if (mesh.userData.part === s.find) { score(true); const m = mesh.material, h = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: '#1fa35a', transparent: true, opacity: .8, depthTest: false })); h.renderOrder = 4; m && mesh.parent.add(h); effects.push(h); if (s.fix) { S.busy = true; S.good = true; S.note = 'Good eye. Watch the fix…'; renderPanel(); wait(1, () => { clear(effects); s.fix(ctx); snd.hit(); dirty(); wait(.7, finish); }); } else finish(); } else wrong(s.hint.replace('NAME', (/^[aeiou]/.test(mesh.userData.part) ? 'an ' : 'a ') + mesh.userData.part).replace('a sheathing', 'sheathing').replace('a an ', 'an ')); }
 
@@ -298,7 +299,7 @@ function runXR(dt) {
     k.line.scale.z = d; k.dot.position.copy(r.at(d, V()));
     const gp = srcs[i].gamepad, ax = gp?.axes; if (ax && ax.length >= 4) {
       let x = ax[2], y = ax[3]; if (srcs[i].handedness === 'left') { mx = x; my = -y; x = y = 0; } if (BM.X.on && BM.over) { if (Math.abs(x) > .2) BM.spin(-x * dt * 1.6); x = y = 0; } if (Math.abs(x) > .7 && !k.turned && !k.aim) { k.turned = true; snapTurn(x > 0 ? -Math.PI / 6 : Math.PI / 6); } else if (Math.abs(x) < .3) k.turned = false;
-      if (y < -.6) { k.aim = true; const fy = rig.position.y - H.off, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; if (t > 0) { const p = r.at(Math.min(t, 7), V()); p.y = (BM.X.on ? BM.floorAt(p.x, p.z, fy) : floorAt(p.x, p.z)) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
+      if (y < -.6) { k.aim = true; const fy = rig.position.y - H.off, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; const land = t > 0 && r.at(Math.min(t, 7), V()); if (land && (!BM.X.on || BM.free(land.x, land.z))) { const p = r.at(Math.min(t, 7), V()); p.y = (BM.X.on ? BM.floorAt(p.x, p.z, fy) : floorAt(p.x, p.z)) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
       else if (k.aim && y > -.3) { k.aim = false; tele.visible = false; if (k.spot) { const s = k.spot; warp(() => place(s.x, s.z, null, s.y)); } }
       const a = gp.buttons[4]?.pressed; if (a && !k.xb && BM.X.on) BM.turn(); else if (a && !k.xb && S.unlocked && !S.busy) { setXray(!S.xrayOn); renderPanel(); } k.xb = a;
     }
@@ -326,7 +327,7 @@ renderer.setAnimationLoop(time => {
   if (inXR()) { if (settle && --settle === 0) { setHeight(H.mode); if (BM.X.on) BM.layout(); else goTo(S.menu && !S.started ? 'out' : side()); } runXR(dt); }
   else if (overview()) { const t = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), z = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0); BM.orbit.yaw += t * dt * 1.4; if (z) zoom(1 - z * dt); rig.position.set(0, 0, 0); rig.rotation.y = 0; BM.camera(camera); vign.visible = false; }
   else { walk((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), dt); camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { { const ex = mouse.x / innerWidth, ey = mouse.y / innerHeight, sp = ctl.flat && Math.min(ex, 1 - ex, ey, 1 - ey) > .02 ? 0 : dt * .9; if (ey < .1) look.pitch = Math.min(1, look.pitch + sp); if (ey > .93) look.pitch = Math.max(-1.1, look.pitch - sp); if (ex < .06) look.yaw += sp; if (ex > .94) look.yaw -= sp; } const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
-  if (!settle) runGround(dt); if (BM.X.on) BM.tick(now); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
+  if (!settle) runGround(dt); if (BM.X.on) BM.tick(now, overview() ? camera.position : null); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
   renderer.render(scene, camera);
 });
 async function enter() { audio(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor'] }); camera.clearViewOffset(); await renderer.xr.setSession(s); } catch (e) { $('vrmsg').textContent = 'VR did not start: ' + e.message; } }
