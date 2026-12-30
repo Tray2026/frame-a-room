@@ -86,7 +86,7 @@ export function buildSite(scene) {
   const slab = new THREE.Mesh(box(-74, 74, -8, 0, -122, 2), baseMat.concrete); slab.receiveShadow = true; scene.add(slab);
   const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
   // lumber stack, fence and trees
-  const st = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) st.push(box(-190, -94, -4.4 + r * 1.6, -2.9 + r * 1.6, 20 + c * 5.6, 25.4 + c * 5.6)); for (const x of [-180, -104]) st.push(box(x, x + 3.5, -6, -4.5, 20, 60)); add(merge(st), baseMat.stud);
+  const st = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) st.push(box(-190, -94, -4.4 + r * 1.6, -2.9 + r * 1.6, 20 + c * 5.6, 25.4 + c * 5.6)); for (const x of [-180, -104]) st.push(box(x, x + 3.5, -6, -4.5, 20, 60)); const stack = add(merge(st), baseMat.stud);
   const sh = []; for (let r = 0; r < 9; r++) sh.push(box(136, 184, -4 + r * .5, -3.55 + r * .5, -40, 56)); add(merge(sh), baseMat.osb).userData.keep = true;
   const f = []; for (let i = -9; i < 9; i++) { f.push(box(i * 60, i * 60 + 4, -6, 44, -500, -496)); for (const y of [12, 32]) f.push(box(i * 60, i * 60 + 60, y, y + 5, -496, -495)); } add(merge(f), baseMat.trim);
   const tr = [], le = [];
@@ -94,7 +94,7 @@ export function buildSite(scene) {
   add(merge(tr), new THREE.MeshStandardMaterial({ color: '#6d5540', roughness: 1 })).castShadow = false; add(merge(le), new THREE.MeshStandardMaterial({ color: '#5c7f45', roughness: 1, flatShading: true })).castShadow = false;
   scene.add(new THREE.HemisphereLight('#dcecf8', '#8f8468', 1.9));
   const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.position.set(5, 9, 7); sun.target.position.set(0, 1, -1.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
-  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target); return { slab };
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target); return { slab, stack, sun };
 }
 export function label(text, w = .5, h = .115, bg = '#fffdf6', fg = '#15181b') {
   const c = canvas(512, Math.round(512 * h / w), (g, W, H) => { g.fillStyle = bg; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, 22); g.fill(); g.fillStyle = fg; let s = H * .56; do g.font = `700 ${s}px system-ui,Roboto,sans-serif`; while (g.measureText(text).width > W - 36 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2); });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 import { I, GROUND, baseMat, box, buildSite, label } from './world.js';
 import { Building, G } from './building.js';
+import { createBuild } from './build.js';
 import { lessons, groups, tracks } from './lessons.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -37,6 +38,7 @@ class Sign {
   constructor() { this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 860; this.g = this.c.getContext('2d'); this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 8;
     this.m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1 * 860 / 1024), new THREE.MeshBasicMaterial({ map: this.t, transparent: true, fog: false, toneMapped: false })); this.m.userData.sign = this; this.btns = []; }
   draw(p) {
+    if (p.wide) p = { ...p, grid: 4 };
     const g = this.g, W = 1024, H = 860, F = 'system-ui,Roboto,"Segoe UI",sans-serif'; g.clearRect(0, 0, W, H);
     g.fillStyle = '#fffdf6'; g.beginPath(); g.roundRect(0, 0, W, H, 40); g.fill(); g.save(); g.clip();
     g.fillStyle = '#ff6a13'; g.fillRect(0, 0, W, 104); g.fillStyle = '#15181b'; g.fillRect(0, 104, W * p.progress, 12); g.restore();
@@ -44,7 +46,7 @@ class Sign {
     const kick = p.kicker ? 54 : 0; let y = 180; const text = (s, size, col, w = 500) => { g.font = `${w} ${size}px ${F}`; g.fillStyle = col; let l = ''; for (const wd of s.split(' ')) { if (g.measureText(l + wd).width > W - 88) { g.fillText(l, 44, y); y += size * 1.32; l = ''; } l += wd + ' '; } if (l) { g.fillText(l, 44, y); y += size * 1.32; } };
     let fs = 58; const lines = (t, w) => { g.font = `${w} ${fs}px ${F}`; let n = 1, l = ''; for (const wd of t.split(' ')) { if (g.measureText(l + wd).width > W - 88) { n++; l = ''; } l += wd + ' '; } return n; }; while (fs > 36 && (lines(p.body, 500) + (p.note ? lines(p.note, 700) : 0)) * fs * 1.32 + (p.note ? 20 : 0) > (p.grid ? 690 - Math.ceil(p.buttons.length / p.grid) * 112 : 560) - kick) fs -= 2; if (kick) { g.font = `700 34px ${F}`; g.fillStyle = '#a63c00'; g.fillText(p.kicker, 44, 168); } y = 138 + kick + fs;
     text(p.body, fs, '#15181b'); if (p.note) { y += 20; text(p.note, fs, p.good ? '#17653a' : '#b32812', 700); } this.over = y - fs * 1.32 > (p.buttons.length ? 824 - (p.grid ? Math.ceil(p.buttons.length / p.grid) * 112 - 20 : 96) : 850);
-    this.btns = []; if (p.pill) { g.fillStyle = hoverBtn === 'menu' ? '#fff' : '#15181b'; g.beginPath(); g.roundRect(W - 226, 20, 190, 64, 18); g.fill(); g.fillStyle = hoverBtn === 'menu' ? '#15181b' : '#fff'; g.font = `700 34px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Lessons', W - 131, 54); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ id: 'menu', x: W - 226, y: 20, w: 190, h: 64 }); }
+    this.btns = []; if (p.pill) { g.fillStyle = hoverBtn === 'menu' ? '#fff' : '#15181b'; g.beginPath(); g.roundRect(W - 226, 20, 190, 64, 18); g.fill(); g.fillStyle = hoverBtn === 'menu' ? '#15181b' : '#fff'; g.font = `700 34px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.pill === true ? 'Lessons' : p.pill, W - 131, 54); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ id: 'menu', x: W - 226, y: 20, w: 190, h: 64 }); }
     if (p.info) { const h = hoverBtn === 'info'; g.fillStyle = h ? '#fff' : '#15181b'; g.beginPath(); g.roundRect(W - 362, 20, 120, 64, 18); g.fill(); g.fillStyle = h ? '#15181b' : '#fff'; g.font = `700 34px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Info', W - 302, 54); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ id: 'info', x: W - 362, y: 20, w: 120, h: 64 }); }
     const cols = p.grid || 0, n = cols || p.buttons.length, bh = cols ? 92 : 96, y0 = H - 36 - bh, rows = cols ? Math.ceil(p.buttons.length / cols) : 1;
     p.buttons.forEach((b, i) => { const w = (W - 88 - (n - 1) * 20) / n, x = 44 + (cols ? i % cols : i) * (w + 20), by = cols ? y0 - (rows - 1 - Math.floor(i / cols)) * (bh + 20) : y0; g.fillStyle = b.alt ? '#dfe3e2' : '#15181b'; if (hoverBtn === b.id) g.fillStyle = b.alt ? '#c3cbca' : '#d9540a'; g.beginPath(); g.roundRect(x, by, w, bh, 22); g.fill(); g.fillStyle = b.alt ? '#15181b' : '#fff'; let s = 40; do g.font = `700 ${s}px ${F}`; while (g.measureText(b.label).width > w - 24 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.label, x + w / 2, by + bh / 2 + 2); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; this.btns.push({ ...b, x, y: by, w, h: bh }); });
@@ -75,13 +77,13 @@ const look = { yaw: 0, pitch: -.15 }; let where = 'out', moving = false;
 function warp(fn) { if (moving) return; moving = true; fade.visible = true; tween(.16, k => fade.material.opacity = k, () => { fn(); tween(.2, k => fade.material.opacity = 1 - k, () => { fade.visible = false; moving = false; }, .05); }); }
 const floorAt = (x, z) => Math.abs(x) < 74 * I && z < 2 * I && z > -122 * I ? (lesson.floor ? lesson.floor(B) : 0) : GROUND;
 const inside = (x, z) => lesson.inside &&  Math.abs(x) < 1.85 && z < 0 && z > -3.05;
-function place(x, z, yaw) {
-  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); if (!inXR()) { look.yaw = 0; look.pitch = lesson.home === 'back' ? -.2 : -.15; }
+function place(x, z, yaw, feet = 0) {
+  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); if (!inXR()) { camera.position.set(0, 1.6, 0); look.yaw = 0; look.pitch = lesson.home === 'back' ? -.2 : -.15; }
   if (yaw !== null) rig.rotation.y = yaw - (inXR() ? e.y : 0);
-  const off = V(camera.position.x, 0, camera.position.z).applyAxisAngle(V(0, 1, 0), rig.rotation.y); rig.position.set(x - off.x, floorAt(x, z) + H.off, z - off.z); where = inside(x, z) ? 'in' : 'out'; lamp.intensity = where === 'in' ? 9 : 0; renderPanel();
+  const off = V(camera.position.x, 0, camera.position.z).applyAxisAngle(V(0, 1, 0), rig.rotation.y); rig.position.set(x - off.x, (BM.X.on ? BM.floorAt(x, z, feet) : floorAt(x, z)) + H.off, z - off.z); if (BM.X.on) { floatSign.m.visible = false; still = 1; } where = !BM.X.on && inside(x, z) ? 'in' : 'out'; lamp.intensity = where === 'in' ? 9 : 0; renderPanel();
 }
 const headPos = () => camera.getWorldPosition(V()); let far = false, still = 0;
-const farOff = () => { const s = stations[cur() ? side() : 'out'].pos, h = headPos(); return Math.hypot(h.x - s.x, h.z - s.z) > 2.2; };
+const farOff = () => { if (BM.X.on) return true; const s = stations[cur() ? side() : 'out'].pos, h = headPos(); return Math.hypot(h.x - s.x, h.z - s.z) > 2.2; };
 // Walk: x is strafe, y is forward, relative to where the head is facing.
 function walk(x, y, dt) {
   const m = Math.hypot(x, y); still = m < .15 ? still + dt : 0; vign.visible = inXR() && m >= .15; if (m < .15 || moving) return;
@@ -90,10 +92,18 @@ function walk(x, y, dt) {
   rig.position.x += dx; rig.position.z += dz;
 }
 function runGround(dt) {
-  if (moving) return; const h = headPos(), y = floorAt(h.x, h.z) + H.off; rig.position.y += (y - rig.position.y) * Math.min(1, dt * 12); const w = inside(h.x, h.z) ? 'in' : 'out', f = farOff();
+  if (moving) return; if (BM.X.on) return buildGround(dt); const h = headPos(), y = floorAt(h.x, h.z) + H.off; rig.position.y += (y - rig.position.y) * Math.min(1, dt * 12); const w = inside(h.x, h.z) ? 'in' : 'out', f = farOff();
   if (w !== where) { where = w; lamp.intensity = w === 'in' ? 9 : 0; renderPanel(); } if (f !== far) { far = f; renderPanel(); }
   if (!inXR() || !f) { floatSign.m.visible = false; return; }
   if (still > .25 && (!floatSign.m.visible || floatSign.m.position.distanceTo(h) > 2.4)) { const d = camera.getWorldDirection(V()); d.y = 0; d.normalize(); floatSign.m.position.set(h.x + d.x * 1.35 - d.z * .85, h.y - .1, h.z + d.z * 1.35 + d.x * .85); floatSign.m.lookAt(h.x, h.y - .1, h.z); floatSign.m.visible = true; }
+}
+// Build mode: floors at several heights, and a sign that comes back whenever it is out of view.
+let away = 0;
+function buildGround(dt) {
+  const over = BM.over; if (!inXR() && over) { floatSign.m.visible = false; lamp.intensity = 0; return; } const h = headPos(), feet = rig.position.y - H.off, y = BM.floorAt(h.x, h.z, feet) + H.off; rig.position.y += (y - rig.position.y) * Math.min(1, dt * 12); BM.stand(rig.position.y - H.off);
+  const cov = BM.covered(h.x, h.z, feet); lamp.intensity = cov ? 9 : 0; if (cov) lamp.position.set(h.x, h.y + .5, h.z); if (!inXR()) return; const m = floatSign.m, d = camera.getWorldDirection(V()); d.y = 0; d.normalize();
+  if (over) { if (!m.visible) { m.position.set(.98, h.y - .12, -.1); m.lookAt(h.x, h.y - .12, h.z); m.visible = true; } return; }
+  const to = m.position.clone().sub(h); to.y = 0; away = m.visible && to.length() < 2.6 && to.normalize().dot(d) > .1 ? 0 : away + dt; if (still > .25 && (!m.visible || away > .5)) { away = 0; m.position.set(h.x + d.x * 1.35 - d.z * .85, h.y - .1, h.z + d.z * 1.35 + d.x * .85); m.lookAt(h.x, h.y - .1, h.z); m.visible = true; }
 }
 const vign = new THREE.Mesh(new THREE.RingGeometry(.17, .9, 48, 6), new THREE.MeshBasicMaterial({ vertexColors: true, color: '#fff', transparent: true, depthTest: false, fog: false })); { const p = vign.geometry.attributes.position, c = []; for (let i = 0; i < p.count; i++) c.push(.05, .06, .07, Math.min(.85, Math.max(0, (Math.hypot(p.getX(i), p.getY(i)) - .17) * 3.2))); vign.geometry.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); } vign.position.z = -.2; vign.renderOrder = 998; vign.visible = false; vign.frustumCulled = false; camera.add(vign);
 const goTo = k => { const s = stations[k]; place(s.pos.x, s.pos.z, s.yaw); };
@@ -135,14 +145,17 @@ function menuPanel() {
   const d = saved(), tick = i => { const v = d[lessons[i].id]; return v ? `  ✓ ${v[0]}/${v[1]}` : ''; }, p = { title: 'Choose a category', body: '', note: '', count: '', progress: 0, grid: 2, buttons: [] };
   if (S.menu === 'height') return { ...p, title: 'Height', body: `You see from ${feet(camera.position.y + H.off)}. Sitting lifts you to standing eye level.`, buttons: [{ id: 'H-standing', label: (H.mode === 'standing' ? '✓ ' : '') + 'Standing', alt: H.mode !== 'standing' }, { id: 'H-sitting', label: (H.mode === 'sitting' ? '✓ ' : '') + 'Sitting', alt: H.mode !== 'sitting' }, { id: 'H-up', label: 'Raise 2"', alt: 1 }, { id: 'H-down', label: 'Lower 2"', alt: 1 }, { id: 'menu', label: 'Done' }] };
   if (typeof S.menu === 'number') { const g = groups[S.menu - 1]; return { ...p, title: g.name, body: `${tracks[g.track].name} lessons, in the order the work gets done.`, buttons: [...g.items.map(i => ({ id: 'L' + i, label: lessons[i].name + tick(i) })), { id: 'T' + g.track, label: 'Back', alt: 1 }] }; }
+  if (S.menu === 'G') return { ...p, title: 'Build your own', body: 'Design a building with the systems from the lessons, then have it inspected. Your work saves on this device.', buttons: [{ id: 'G0', label: 'Residential' }, { id: 'G1', label: 'Commercial' }, { id: 'menu', label: 'Back', alt: 1 }] };
   if (S.menu[0] === 'T') { const t = +S.menu[1], ls = lessons.filter(l => (l.track || 0) === t); return { ...p, title: tracks[t].name, count: `${ls.filter(l => d[l.id]).length} of ${ls.length} done`, body: tracks[t].about, buttons: [...groups.map((g, i) => ({ id: 'C' + i, label: g.name, t: g.track })).filter(g => g.t === t), { id: 'menu', label: 'Back', alt: 1 }] }; }
   p.count = `${lessons.filter(l => d[l.id]).length} of ${lessons.length} done`;
   p.body = inXR() ? 'Left stick walks. Right stick turns, or push it forward to teleport.' : matchMedia('(pointer:coarse)').matches ? 'Drag the background to look around.' : 'Drag to look around. Walk with W A S D or the arrow keys.';
-  p.buttons = tracks.map((t, i) => ({ id: 'T' + i, label: t.name })); if (inXR()) p.buttons.push({ id: 'H-menu', label: `Height: ${H.mode}`, alt: 1 }); if (S.started) p.buttons.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 }); return p;
+  p.buttons = tracks.map((t, i) => ({ id: 'T' + i, label: `${t.name} lessons` })); p.buttons.push({ id: 'G', label: 'Build your own' }); if (inXR()) p.buttons.push({ id: 'H-menu', label: `Height: ${H.mode}`, alt: 1 }); if (BM.X.on) p.buttons.push({ id: 'resume', label: 'Back to your build', alt: 1 }); else if (S.started) p.buttons.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 }); return p;
 }
-function load(i) { lesson = lessons[i]; steps = lesson.steps; B.reset(lesson.layers); Object.assign(S, { menu: false, started: true, score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); site.slab.visible = !lesson.noSlab; props.forEach(p => p.visible = !lesson.clear); stations.in.g.visible = !!lesson.inside && !lesson.home; stations.back.g.visible = lesson.home === 'back'; stations.out.g.visible = lesson.home !== 'back'; sheetBoard.visible = !!lesson.sheet; if (lesson.sheet) { sheetBoard.material.map ??= lesson.sheet(); sheetBoard.material.needsUpdate = true; } lesson.setup?.(B); dirty(); S.i = 0; goTo(lesson.home || 'out'); show(0); }
+function load(i) { if (BM.X.on) leaveBuild(); lesson = lessons[i]; steps = lesson.steps; B.reset(lesson.layers); Object.assign(S, { menu: false, started: true, score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); site.slab.visible = !lesson.noSlab; props.forEach(p => p.visible = !lesson.clear); stations.in.g.visible = !!lesson.inside && !lesson.home; stations.back.g.visible = lesson.home === 'back'; stations.out.g.visible = lesson.home !== 'back'; sheetBoard.visible = !!lesson.sheet; if (lesson.sheet) { sheetBoard.material.map ??= lesson.sheet(); sheetBoard.material.needsUpdate = true; } lesson.setup?.(B); dirty(); S.i = 0; goTo(lesson.home || 'out'); show(0); }
+function build(m) { clear(ghosts); clear(options); clear(effects); held.fill(null); loadOn = false; S.menu = false; S.busy = false; for (const k in stations) stations[k].g.visible = false; for (const o of [B.root, site.slab, site.stack, sheetBoard, ...props]) o.visible = false; floatSign.m.visible = false; BM.enter(m); renderPanel(); }
+function leaveBuild() { BM.exit(); B.root.visible = site.stack.visible = true; floatSign.m.visible = false; rig.rotation.y = 0; }
 function panel() {
-  if (S.menu) return menuPanel();
+  if (S.menu) return menuPanel(); if (BM.X.on) return BM.panel();
   const s = cur(), p = { pill: true, title: s.t, body: s.b, note: '', good: S.good, count: S.i && !s.end ? `${S.i} / ${steps.length - 2}` : '', progress: S.i / (steps.length - 1), buttons: [] };
   if (s.how) p.body += !steps.some(x => x.opts) ? (inXR() ? '' : ' Drag the background to look around.') : inXR() ? ` Point, hold the trigger or pinch to grab, aim at the outline, and let go.` : ' Drag a piece to the outline. Drag the background to look around.';
   if (S.phase === 'learn') { const n = s.learn.length, last = S.page === n - 1; p.kicker = n > 1 ? `Learn: ${S.page + 1} of ${n}` : 'Learn'; p.body = s.learn[S.page]; if (S.page) p.buttons.push({ id: 'prev', label: 'Back', alt: 1 }); p.buttons.push(!last ? { id: 'cont', label: 'Continue' } : s.read ? { id: 'next', label: 'Next' } : { id: 'ready', label: s.run || s.act ? 'Try it' : 'I am ready' }); return p; }
@@ -162,7 +175,7 @@ function panel() {
 function renderPanel() {
   const p = panel(); signs.forEach(s => s.draw(p));
   $('title').textContent = p.title; $('count').textContent = p.count; $('kick').textContent = p.kicker || ''; $('body').textContent = p.body; $('note').textContent = p.note; $('note').className = p.good ? 'good' : 'bad'; $('bar').style.width = p.progress * 100 + '%';
-  $('menu').hidden = !p.pill; $('buttons').className = p.grid ? 'grid' : ''; $('buttons').style.setProperty('--c', p.grid || 1); const box = $('buttons'), bs = p.info ? [...p.buttons, { id: 'info', label: 'Read again', alt: 1 }] : p.buttons; if (box.dataset.k !== JSON.stringify([S.i, S.page, bs])) { box.dataset.k = JSON.stringify([S.i, S.page, bs]); box.replaceChildren(...bs.map(b => { const e = document.createElement('button'); e.textContent = b.label; e.dataset.id = b.id; if (b.alt) e.className = 'alt'; e.onclick = () => { audio(); click(b.id); }; return e; })); }
+  $('menu').hidden = !p.pill; $('menu').textContent = p.pill === true ? 'Lessons' : p.pill || ''; $('buttons').className = p.grid ? 'grid' : ''; $('buttons').style.setProperty('--c', p.wide ? 3 : p.grid || 1); const box = $('buttons'), bs = p.info ? [...p.buttons, { id: 'info', label: 'Read again', alt: 1 }] : p.buttons; if (box.dataset.k !== JSON.stringify([S.i, S.page, bs])) { box.dataset.k = JSON.stringify([S.i, S.page, bs]); box.replaceChildren(...bs.map(b => { const e = document.createElement('button'); e.textContent = b.label; e.dataset.id = b.id; if (b.alt) e.className = 'alt'; e.onclick = () => { audio(); click(b.id); }; return e; })); }
 }
 // Glowing beads that follow a path (water, air, current). Points are in inches.
 function flow(pts, color, secs, done, n = 9) {
@@ -195,7 +208,8 @@ function tryPlace(opt, ghost) {
 }
 function home(opt) { const st = stations[side()].table; st.attach(opt); const p = opt.position.clone(), q = opt.quaternion.clone(); tween(.25, k => { opt.position.lerpVectors(p, opt.userData.home, ease(k)); opt.quaternion.copy(q).slerp(new THREE.Quaternion(), ease(k)); }); }
 function click(id) {
-  if (S.busy || moving) return; const s = cur(); snd.tap();
+  if (S.busy || moving) return; const s = cur(); snd.tap(); if (id === 'G') { S.menu = 'G'; return renderPanel(); } if (id[0] === 'G') return warp(() => build(+id[1]));
+  if (BM.X.on && !S.menu && id !== 'menu') return BM.click(id); if (BM.X.on) BM.cancel();
   if (id === 'nextL') return warp(() => load(lessons.indexOf(lesson) + 1)); if (id[0] === 'T') { S.menu = id; return renderPanel(); } if (id[0] === 'C') { S.menu = +id.slice(1) + 1; return renderPanel(); }
   if (id[0] === 'H') { const [, m] = id.split('-'); if (m === 'menu') S.menu = 'height'; else if (m === 'up' || m === 'down') setHeight(H.mode, H.adj + (m === 'up' ? .05 : -.05)); else setHeight(m, 0); return renderPanel(); }
   if (id === 'menu') { S.menu = true; return renderPanel(); } if (id === 'resume') { S.menu = false; return renderPanel(); } if (id[0] === 'L') return warp(() => load(+id.slice(1)));
@@ -214,6 +228,8 @@ function click(id) {
     else if (s.act === 'load') { if (!S.xrayOn) setXray(true); loadOn = true; loadT = 0; wait(4.5, finish); }
   }
 }
+const setSun = (r, nb) => { const c = site.sun.shadow.camera; Object.assign(c, { left: -r, right: r, top: r, bottom: r === 6 ? -5 : -r, near: 1, far: r > 6 ? 40 : 24 }); c.updateProjectionMatrix(); site.sun.shadow.normalBias = nb; site.sun.target.position.set(0, 1, r === 6 ? -1.5 : 0); site.sun.position.set(5, 9, r === 6 ? 7 : 8).multiplyScalar(r > 6 ? 1.7 : 1); dirty(); };
+const BM = createBuild({ scene, inXR, snd, tween, dirty, renderPanel, place, warp, H, sun: setSun, pulse: (...a) => pulse(...a), toLesson: id => warp(() => load(lessons.findIndex(l => l.id === id))) });
 const ctx = { B, tween, ease, wait, snd, dirty, drop, flow };
 function findHit(mesh) { const s = cur(); if (mesh.userData.part === s.find) { score(true); const m = mesh.material, h = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: '#1fa35a', transparent: true, opacity: .8, depthTest: false })); h.renderOrder = 4; m && mesh.parent.add(h); effects.push(h); if (s.fix) { S.busy = true; S.good = true; S.note = 'Good eye. Watch the fix…'; renderPanel(); wait(1, () => { clear(effects); s.fix(ctx); snd.hit(); dirty(); wait(.7, finish); }); } else finish(); } else wrong(s.hint.replace('NAME', (/^[aeiou]/.test(mesh.userData.part) ? 'an ' : 'a ') + mesh.userData.part).replace('a sheathing', 'sheathing').replace('a an ', 'an ')); }
 
@@ -242,18 +258,19 @@ function ghostUnder(r, opt) {
 }
 function target(r) {
   ray.ray.copy(r); ray.near = 0; ray.far = 14; const list = []; 
-  if (inXR()) list.push(...signs.map(s => s.m).filter(m => m.visible), ...pads.filter(p => p.parent.visible)); if (!S.busy && !S.menu && S.phase === 'ask') options.forEach(o => o.userData.hit && list.push(o.userData.hit));
+  if (inXR()) list.push(...signs.map(s => s.m).filter(m => m.visible && m.parent.visible), ...pads.filter(p => p.parent.visible)); if (!S.busy && !S.menu && S.phase === 'ask') options.forEach(o => o.userData.hit && list.push(o.userData.hit));
   let h = ray.intersectObjects(list, false)[0];
   if (cur().find && !S.menu && S.phase === 'ask' && !(h && h.object.userData.sign)) { const f = ray.intersectObjects(B.meshes().filter(m => m.userData.part && !(S.xrayOn && lesson.layers[m.userData.layer]?.fade)), false)[0]; if (f) return { part: f.object, d: f.distance }; }
   if (!h) return null; const u = h.object.userData;
   if (u.sign) return { btn: u.sign.hit(h.uv), d: h.distance }; if (u.pad) return { pad: u.pad, d: h.distance }; return { opt: u.opt, d: h.distance };
 }
 function press(i, r) {
-  audio(); downAt[i] = now; if (held[i]) return true; const t = target(r); if (!t) return false;
-  if (t.btn) { click(t.btn.id); return true; } if (t.pad) { warp(() => goTo(t.pad)); return true; } if (t.part) { if (!S.busy) findHit(t.part); return true; }
+  audio(); downAt[i] = now; if (held[i]) return true; const t = target(r); if (!t) return BM.X.on && !S.menu && !moving ? BM.press(i, r) : false;
+  if (t.btn) { click(t.btn.id); return true; } if (BM.X.on) return true; if (t.pad) { warp(() => goTo(t.pad)); return true; } if (t.part) { if (!S.busy) findHit(t.part); return true; }
   if (t.opt && !S.busy && !held.includes(t.opt)) { held[i] = t.opt; sticky[i] = false; scene.attach(t.opt); snd.tap(); pulse(i, .3, 30); return true; } return false;
 }
 function release(i, r) {
+  if (BM.X.on) { if (i === BM.X.hand) BM.release(i, r); return; }
   const o = held[i]; if (!o) return; const g = ghostUnder(r, o);
   if (!g && !sticky[i] && now - downAt[i] < .3) { sticky[i] = true; return; }
   held[i] = null; sticky[i] = false; if (g) { pulse(i, .8, 60); tryPlace(o, g); } else home(o);
@@ -277,41 +294,45 @@ function runXR(dt) {
   for (let i = 0; i < 2; i++) {
     const k = ctl[i]; if (!srcs[i]) continue; const r = rayOf(i); let d = 3;
     if (held[i]) { carry(i, r, .42); const g = ghostUnder(r, held[i]); k.g = g; if (g) { const hit = r.intersectBox(g.geometry.boundingBox.clone().expandByScalar(.1), V()); if (hit) d = hit.distanceTo(r.origin); } k.dot.visible = !!g; }
-    else { k.g = null; const t = target(r); if (t) d = t.d; k.dot.visible = !!t; if (t?.btn) hb = t.btn.id; }
+    else { k.g = null; const t = target(r); let far = null; if (BM.X.on && !S.menu) { if (t && i === BM.X.hand) BM.leave(); else if (!t) far = BM.hover(i, r); } if (t || far) d = t ? t.d : far; k.dot.visible = !!t || !!far; if (t?.btn) hb = t.btn.id; }
     k.line.scale.z = d; k.dot.position.copy(r.at(d, V()));
     const gp = srcs[i].gamepad, ax = gp?.axes; if (ax && ax.length >= 4) {
-      let x = ax[2], y = ax[3]; if (srcs[i].handedness === 'left') { mx = x; my = -y; x = y = 0; } if (Math.abs(x) > .7 && !k.turned && !k.aim) { k.turned = true; snapTurn(x > 0 ? -Math.PI / 6 : Math.PI / 6); } else if (Math.abs(x) < .3) k.turned = false;
-      if (y < -.6) { k.aim = true; const fy = rig.position.y - H.off, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; if (t > 0) { const p = r.at(Math.min(t, 7), V()); p.y = floorAt(p.x, p.z) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
-      else if (k.aim && y > -.3) { k.aim = false; tele.visible = false; if (k.spot) { const s = k.spot; warp(() => place(s.x, s.z, null)); } }
-      const a = gp.buttons[4]?.pressed; if (a && !k.xb && S.unlocked && !S.busy) { setXray(!S.xrayOn); renderPanel(); } k.xb = a;
+      let x = ax[2], y = ax[3]; if (srcs[i].handedness === 'left') { mx = x; my = -y; x = y = 0; } if (BM.X.on && BM.over) { if (Math.abs(x) > .2) BM.spin(-x * dt * 1.6); x = y = 0; } if (Math.abs(x) > .7 && !k.turned && !k.aim) { k.turned = true; snapTurn(x > 0 ? -Math.PI / 6 : Math.PI / 6); } else if (Math.abs(x) < .3) k.turned = false;
+      if (y < -.6) { k.aim = true; const fy = rig.position.y - H.off, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; if (t > 0) { const p = r.at(Math.min(t, 7), V()); p.y = (BM.X.on ? BM.floorAt(p.x, p.z, fy) : floorAt(p.x, p.z)) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
+      else if (k.aim && y > -.3) { k.aim = false; tele.visible = false; if (k.spot) { const s = k.spot; warp(() => place(s.x, s.z, null, s.y)); } }
+      const a = gp.buttons[4]?.pressed; if (a && !k.xb && BM.X.on) BM.turn(); else if (a && !k.xb && S.unlocked && !S.busy) { setXray(!S.xrayOn); renderPanel(); } k.xb = a;
     }
   }
   walk(mx, my, dt); if (hb !== hoverBtn) { hoverBtn = hb; renderPanel(); }
 }
+// Build mode view on a screen: drag turns, wheel or pinch zooms, and a second finger always moves the view.
+const pts = new Map(); let pinch = null; const overview = () => BM.X.on && BM.over && !inXR(), zoom = f => { BM.orbit.dist = THREE.MathUtils.clamp(BM.orbit.dist * f, 4, 30); }, swing = (dx, dy) => { if (!overview()) { look.yaw += dx * .0035; look.pitch = THREE.MathUtils.clamp(look.pitch + dy * .0035, -1.2, 1.2); return; } BM.orbit.yaw -= dx * .006; BM.orbit.pitch = THREE.MathUtils.clamp(BM.orbit.pitch + dy * .005, .12, 1.5); };
 const mouse = { x: 0, y: 0, id: null, drag: false }, cv = renderer.domElement;
 const mray = () => { const r = cv.getBoundingClientRect(); camera.updateMatrixWorld(); ray.setFromCamera(new THREE.Vector2((mouse.x - r.left) / r.width * 2 - 1, 1 - (mouse.y - r.top) / r.height * 2), camera); return ray.ray.clone(); };
-cv.addEventListener('pointerdown', e => { if (mouse.id !== null) return; mouse.id = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch {} mouse.x = e.clientX; mouse.y = e.clientY; mouse.drag = !press(2, mray()); });
-cv.addEventListener('pointermove', e => { if (mouse.id !== null && e.pointerId !== mouse.id) return; if (mouse.drag) { look.yaw += (e.clientX - mouse.x) * .0035; look.pitch = THREE.MathUtils.clamp(look.pitch + (e.clientY - mouse.y) * .0035, -1.2, 1.2); } mouse.x = e.clientX; mouse.y = e.clientY; if (!mouse.drag && !held[2]) cv.style.cursor = target(mray()) ? 'pointer' : 'grab'; });
-const up = e => { if (e.pointerId !== mouse.id) return; mouse.id = null; mouse.drag = false; mouse.x = e.clientX; mouse.y = e.clientY; release(2, mray()); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { if (overview()) { e.preventDefault(); zoom(Math.exp(e.deltaY * .001)); } }, { passive: false }); cv.addEventListener('contextmenu', e => BM.X.on && e.preventDefault());
+cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); if (BM.X.on && pts.size === 2) { BM.cancel(); mouse.drag = true; pinch = null; return; } if (mouse.id !== null) return; mouse.id = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch {} mouse.x = e.clientX; mouse.y = e.clientY; mouse.drag = BM.X.on && e.button ? true : !press(2, mray()); if (mouse.drag && BM.X.on) BM.leave(); });
+cv.addEventListener('pointermove', e => { if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]); if (BM.X.on && pts.size === 2) { const [a, b] = [...pts.values()], q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; if (pinch) { swing(q[0] - pinch[0], q[1] - pinch[1]); if (overview() && q[2] > 20) zoom(pinch[2] / q[2]); } pinch = q; return; } if (mouse.id !== null && e.pointerId !== mouse.id) return; if (mouse.drag) swing(e.clientX - mouse.x, e.clientY - mouse.y); mouse.x = e.clientX; mouse.y = e.clientY; if (BM.X.on) { if (!mouse.drag && !S.menu) cv.style.cursor = BM.hover(2, mray()) !== null ? 'crosshair' : 'grab'; } else if (!mouse.drag && !held[2]) cv.style.cursor = target(mray()) ? 'pointer' : 'grab'; });
+const up = e => { pts.delete(e.pointerId); if (e.pointerId !== mouse.id) return; mouse.id = null; mouse.drag = false; mouse.x = e.clientX; mouse.y = e.clientY; release(2, mray()); if (BM.X.on && e.pointerType === 'touch') BM.leave(); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
-const keys = {}; addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey && !e.altKey) keys[e.key.toLowerCase()] = 1; }); addEventListener('keyup', e => delete keys[e.key.toLowerCase()]); addEventListener('blur', () => { for (const k in keys) delete keys[k]; });
+const keys = {}; addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey && !e.altKey) keys[e.key.toLowerCase()] = 1; if (BM.X.on && !S.menu && !inXR()) { if (e.key.toLowerCase() === 'r') BM.turn(); if (e.key === 'Escape') { BM.cancel(); BM.X.tool = null; BM.refresh(); } } }); addEventListener('keyup', e => delete keys[e.key.toLowerCase()]); addEventListener('blur', () => { for (const k in keys) delete keys[k]; });
 /* ---------- view and loop ---------- */
-function resize() { if (inXR()) return; const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h); const wide = w > h, ox = wide && w > 700 ? Math.min(190, w * .15) : 0, oy = wide ? 0 : h * .13;
+function resize() { if (inXR()) return;  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h); const wide = w > h, ox = wide && w > 700 ? Math.min(190, w * .15) : 0, oy = wide ? 0 : h * .13;
   camera.aspect = w / h; const usable = wide ? (w - 2 * ox) / h : w / h; camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan(37 * Math.PI / 180) / usable) * 180 / Math.PI, 64, 98); camera.setViewOffset(w, h, ox, oy, w, h); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 function flatTables() { sheetBoard.scale.setScalar(inXR() ? 1 : .68); sheetBoard.position.set(inXR() ? -1.25 : -.9, inXR() ? 1.78 : 1.98, 1.0); sheetBoard.lookAt(0, 1.6, 2.95); for (const k in stations) { const x = inXR(); stations[k].table.position.set(0, x ? 0 : .06, k === 'out' ? (x ? -.92 : -1.45) : (x ? -.75 : k === 'back' ? -1.3 : -1.2)); stations[k].sign.m.visible = x; } }
 let last = null, settle = 0;
 renderer.setAnimationLoop(time => {
   const dt = last === null ? 0 : Math.min(.1, (time - last) / 1000); last = time; now += dt; runTweens(dt); runLoad(dt);
-  if (inXR()) { if (settle && --settle === 0) { setHeight(H.mode); goTo(S.menu && !S.started ? 'out' : side()); } runXR(dt); }
+  if (inXR()) { if (settle && --settle === 0) { setHeight(H.mode); if (BM.X.on) BM.layout(); else goTo(S.menu && !S.started ? 'out' : side()); } runXR(dt); }
+  else if (overview()) { const t = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), z = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0); BM.orbit.yaw += t * dt * 1.4; if (z) zoom(1 - z * dt); rig.position.set(0, 0, 0); rig.rotation.y = 0; BM.camera(camera); vign.visible = false; }
   else { walk((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), dt); camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { { const ex = mouse.x / innerWidth, ey = mouse.y / innerHeight, sp = ctl.flat && Math.min(ex, 1 - ex, ey, 1 - ey) > .02 ? 0 : dt * .9; if (ey < .1) look.pitch = Math.min(1, look.pitch + sp); if (ey > .93) look.pitch = Math.max(-1.1, look.pitch - sp); if (ex < .06) look.yaw += sp; if (ex > .94) look.yaw -= sp; } const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
-  if (!settle) runGround(dt); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
+  if (!settle) runGround(dt); if (BM.X.on) BM.tick(now); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
   renderer.render(scene, camera);
 });
 async function enter() { audio(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor'] }); camera.clearViewOffset(); await renderer.xr.setSession(s); } catch (e) { $('vrmsg').textContent = 'VR did not start: ' + e.message; } }
 renderer.xr.addEventListener('sessionstart', () => { held[2] = null; look.yaw = 0; flatTables(); settle = 4; document.body.classList.add('xr'); renderPanel(); });
-renderer.xr.addEventListener('sessionend', () => { document.body.classList.remove('xr'); flatTables(); H.off = 0; resize(); goTo(side()); });
+renderer.xr.addEventListener('sessionend', () => { document.body.classList.remove('xr'); flatTables(); H.off = 0; resize(); if (BM.X.on) BM.layout(); else goTo(side()); });
 $('vr').onclick = enter; $('menu').onclick = () => { audio(); click('menu'); };
 (async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch {} $('vr').hidden = !ok; $('vrmsg').textContent = ok ? '' : window.self !== window.top ? 'Screen version. VR needs the hosted copy of this lesson.' : 'On a Quest 3, open this page in the headset browser to play in VR.'; })();
 resize(); flatTables(); load(0); S.menu = true; S.started = false; renderPanel();
-window.lesson = { over: () => ghosts.filter(g => g.userData.slot).indexOf(ctl.flat), H, tracks, groups, get sign() { return floatSign.m.visible ? floatSign : stations[cur() ? side() : 'out'].sign; }, S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), aimAt: k => { const m = ghosts.filter(g => g.userData.slot)[k], l = ghosts.find(g => g.userData.of === m); return l ? l.getWorldPosition(V()) : m.geometry.boundingBox.getCenter(V()); }, where: () => where, moving: () => moving, scene };
+window.lesson = { BM, over: () => ghosts.filter(g => g.userData.slot).indexOf(ctl.flat), H, tracks, groups, get sign() { if (BM.X.on) return floatSign; return floatSign.m.visible ? floatSign : stations[cur() ? side() : 'out'].sign; }, S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), aimAt: k => { const m = ghosts.filter(g => g.userData.slot)[k], l = ghosts.find(g => g.userData.of === m); return l ? l.getWorldPosition(V()) : m.geometry.boundingBox.getCenter(V()); }, where: () => where, moving: () => moving, scene };

@@ -1,6 +1,6 @@
 # Frame a Room
 
-Hands-on construction lessons for interns, in two categories. **Residential** (19 lessons) follows a house from site prep to the final walkthrough. **Commercial** (16 lessons) covers how large jobs run, steel, concrete, block, flat roofs, building systems, fire protection, accessibility and closeout. Each lesson teaches a topic before asking about it. It runs in the Meta Quest 3 browser, with no app install and no desktop. It also plays on a phone, tablet or computer.
+Hands-on construction lessons for interns, in two categories. **Residential** (19 lessons) follows a house from site prep to the final walkthrough. **Commercial** (16 lessons) covers how large jobs run, steel, concrete, block, flat roofs, building systems, fire protection, accessibility and closeout. Each lesson teaches a topic before asking about it. In **Build your own**, players design a house or a commercial building with the same systems, walk through it at full size, and have it inspected. It runs in the Meta Quest 3 browser, with no app install and no desktop. It also plays on a phone, tablet or computer.
 
 ## Play in VR
 
@@ -18,6 +18,20 @@ Hands-on construction lessons for interns, in two categories. **Residential** (1
 | Sit or stand | Lessons, then Height | Same |
 | X-ray (once unlocked) | A or X button | Button on the sign |
 
+## Build your own
+
+Pick Residential or Commercial. In VR the lot sits on a table as a small model. **Step inside** makes it full size. On a screen, drag beside the lot to turn it, and use the wheel or a pinch to zoom.
+
+| Action | Controllers | Screen |
+|---|---|---|
+| Place a part | Pick it on the sign, point, pull the trigger | Pick it, then click |
+| Lay floors, long walls | Hold the trigger and drag | Click and drag |
+| Turn a part | A or X button, or Turn it | R key, or Turn it |
+| Move a part | With no part picked, hold the trigger on it | Click and drag it |
+| Turn the model | Right stick | Drag beside the lot, or a right-button drag |
+
+Pipes, wires and ducts connect on their own once a source is placed. **Inspect** lists what is missing, points to it, and names the lesson that teaches it. One building per mode is saved in the browser.
+
 ## Change it
 
 - `src/lessons.js`: the lesson list, and the foundation, plans and hazards lessons. Add a new lesson to the list at the bottom.
@@ -27,6 +41,9 @@ Hands-on construction lessons for interns, in two categories. **Residential** (1
 - `src/commercial2.js`: commercial systems, interior and closeout lessons, with their teaching pages
 - `src/steps.js`: the wall framing lesson
 - `src/building.js`: the room and what the crew adds
+- `src/parts.js`: build mode catalogue, with every part, finish and roof
+- `src/plan.js`: build mode rules, automatic pipe and wire routes, the inspector, and the two finished examples
+- `src/build.js`: build mode drawing, pointing, editing and menus
 - `src/world.js`: materials and surroundings
 - `src/main.js`: controls, sign and movement
 
@@ -37,6 +54,7 @@ Hands-on construction lessons for interns, in two categories. **Residential** (1
 - `node test/play.cjs flat plumbing`: play one lesson with a mouse, wrong answers included
 - `node test/play.cjs xr plumbing`: the same in an emulated Quest 3
 - `bash test/all.sh`: every lesson in both modes, plus walking and height
+- `node test/build.cjs flat 0`: build mode, `flat` or `xr`, `0` for residential or `1` for commercial
 - `node test/walk.cjs`: walking, turning and floor height
 
 This is a learning aid, not safety training. Plans and local code decide real sizes, spacing and fastening.
