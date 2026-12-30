@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 import { I, GROUND, baseMat, box, buildSite, label } from './world.js';
 import { Building, G } from './building.js';
-import { lessons, groups } from './lessons.js';
+import { lessons, groups, tracks } from './lessons.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -132,12 +132,13 @@ const saved = () => { try { return JSON.parse(localStorage.getItem('frame-a-room
 const save = () => { try { const d = saved(), v = [S.score, S.scored]; if (!d[lesson.id] || d[lesson.id][0] <= v[0]) d[lesson.id] = v; localStorage.setItem('frame-a-room', JSON.stringify(d)); } catch {} };
 const feet = m => { const t = Math.round(m / I); return `${Math.floor(t / 12)}'${t % 12}"`; };
 function menuPanel() {
-  const d = saved(), tick = i => { const v = d[lessons[i].id]; return v ? `  ✓ ${v[0]}/${v[1]}` : ''; }, p = { title: 'Choose a lesson', body: '', note: '', count: '', progress: 0, grid: 2, buttons: [] };
+  const d = saved(), tick = i => { const v = d[lessons[i].id]; return v ? `  ✓ ${v[0]}/${v[1]}` : ''; }, p = { title: 'Choose a category', body: '', note: '', count: '', progress: 0, grid: 2, buttons: [] };
   if (S.menu === 'height') return { ...p, title: 'Height', body: `You see from ${feet(camera.position.y + H.off)}. Sitting lifts you to standing eye level.`, buttons: [{ id: 'H-standing', label: (H.mode === 'standing' ? '✓ ' : '') + 'Standing', alt: H.mode !== 'standing' }, { id: 'H-sitting', label: (H.mode === 'sitting' ? '✓ ' : '') + 'Sitting', alt: H.mode !== 'sitting' }, { id: 'H-up', label: 'Raise 2"', alt: 1 }, { id: 'H-down', label: 'Lower 2"', alt: 1 }, { id: 'menu', label: 'Done' }] };
-  if (typeof S.menu === 'number') { const g = groups[S.menu - 1]; return { ...p, title: g.name, body: 'Pick any lesson. They are in the order a house gets built.', buttons: [...g.items.map(i => ({ id: 'L' + i, label: lessons[i].name + tick(i) })), { id: 'menu', label: 'Back', alt: 1 }] }; }
+  if (typeof S.menu === 'number') { const g = groups[S.menu - 1]; return { ...p, title: g.name, body: `${tracks[g.track].name} lessons, in the order the work gets done.`, buttons: [...g.items.map(i => ({ id: 'L' + i, label: lessons[i].name + tick(i) })), { id: 'T' + g.track, label: 'Back', alt: 1 }] }; }
+  if (S.menu[0] === 'T') { const t = +S.menu[1], ls = lessons.filter(l => (l.track || 0) === t); return { ...p, title: tracks[t].name, count: `${ls.filter(l => d[l.id]).length} of ${ls.length} done`, body: tracks[t].about, buttons: [...groups.map((g, i) => ({ id: 'C' + i, label: g.name, t: g.track })).filter(g => g.t === t), { id: 'menu', label: 'Back', alt: 1 }] }; }
   p.count = `${lessons.filter(l => d[l.id]).length} of ${lessons.length} done`;
   p.body = inXR() ? 'Left stick walks. Right stick turns, or push it forward to teleport.' : matchMedia('(pointer:coarse)').matches ? 'Drag the background to look around.' : 'Drag to look around. Walk with W A S D or the arrow keys.';
-  p.buttons = groups.map((g, i) => ({ id: 'C' + i, label: g.name })); if (inXR()) p.buttons.push({ id: 'H-menu', label: `Height: ${H.mode}`, alt: 1 }); if (S.started) p.buttons.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 }); return p;
+  p.buttons = tracks.map((t, i) => ({ id: 'T' + i, label: t.name })); if (inXR()) p.buttons.push({ id: 'H-menu', label: `Height: ${H.mode}`, alt: 1 }); if (S.started) p.buttons.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 }); return p;
 }
 function load(i) { lesson = lessons[i]; steps = lesson.steps; B.reset(lesson.layers); Object.assign(S, { menu: false, started: true, score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); site.slab.visible = !lesson.noSlab; props.forEach(p => p.visible = !lesson.clear); stations.in.g.visible = !!lesson.inside && !lesson.home; stations.back.g.visible = lesson.home === 'back'; stations.out.g.visible = lesson.home !== 'back'; sheetBoard.visible = !!lesson.sheet; if (lesson.sheet) { sheetBoard.material.map ??= lesson.sheet(); sheetBoard.material.needsUpdate = true; } lesson.setup?.(B); dirty(); S.i = 0; goTo(lesson.home || 'out'); show(0); }
 function panel() {
@@ -151,7 +152,7 @@ function panel() {
   else if (S.note) p.note = S.note;
   const need = s.opts && S.phase === 'ask' && far;
   if (S.busy) {} else if (need) p.buttons.push({ id: 'go', label: side() !== 'out' && where === 'out' ? 'Go inside' : side() === 'out' && where === 'in' ? 'Go outside' : 'Back to the table' });
-  else if (s.end) p.buttons.push({ id: 'again', label: 'Start over', alt: 1 }, lessons[lessons.indexOf(lesson) + 1] ? { id: 'nextL', label: 'Next lesson' } : { id: 'menu', label: 'Lessons' });
+  else if (s.end) p.buttons.push({ id: 'again', label: 'Start over', alt: 1 }, (lessons[lessons.indexOf(lesson) + 1]?.track ?? -1) === lesson.track ? { id: 'nextL', label: 'Next lesson' } : { id: 'menu', label: 'Lessons' });
   else if (S.phase === 'done') p.buttons.push({ id: 'next', label: 'Next' });
   else if (s.quiz) { p.grid = 1; s.quiz.forEach((q, i) => p.buttons.push({ id: 'q' + i, label: q[0] })); }
   else if (s.btn) p.buttons.push({ id: 'act', label: s.btn });
@@ -195,7 +196,7 @@ function tryPlace(opt, ghost) {
 function home(opt) { const st = stations[side()].table; st.attach(opt); const p = opt.position.clone(), q = opt.quaternion.clone(); tween(.25, k => { opt.position.lerpVectors(p, opt.userData.home, ease(k)); opt.quaternion.copy(q).slerp(new THREE.Quaternion(), ease(k)); }); }
 function click(id) {
   if (S.busy || moving) return; const s = cur(); snd.tap();
-  if (id === 'nextL') return warp(() => load(lessons.indexOf(lesson) + 1)); if (id[0] === 'C') { S.menu = +id.slice(1) + 1; return renderPanel(); }
+  if (id === 'nextL') return warp(() => load(lessons.indexOf(lesson) + 1)); if (id[0] === 'T') { S.menu = id; return renderPanel(); } if (id[0] === 'C') { S.menu = +id.slice(1) + 1; return renderPanel(); }
   if (id[0] === 'H') { const [, m] = id.split('-'); if (m === 'menu') S.menu = 'height'; else if (m === 'up' || m === 'down') setHeight(H.mode, H.adj + (m === 'up' ? .05 : -.05)); else setHeight(m, 0); return renderPanel(); }
   if (id === 'menu') { S.menu = true; return renderPanel(); } if (id === 'resume') { S.menu = false; return renderPanel(); } if (id[0] === 'L') return warp(() => load(+id.slice(1)));
   if (id === 'next') { const n = S.i + 1; if (S.pull && !steps[n].pull) setPull(false); if (steps[n].pull && !S.pull) setPull(true); if (steps[n].xray && !S.xrayOn) setXray(true); if (steps[n].end) save(); if (steps[n].act === 'xray' && where === 'in' && !lesson.home) warp(() => { goTo('out'); show(n); }); else show(n); }
@@ -303,7 +304,7 @@ let last = null, settle = 0;
 renderer.setAnimationLoop(time => {
   const dt = last === null ? 0 : Math.min(.1, (time - last) / 1000); last = time; now += dt; runTweens(dt); runLoad(dt);
   if (inXR()) { if (settle && --settle === 0) { setHeight(H.mode); goTo(S.menu && !S.started ? 'out' : side()); } runXR(dt); }
-  else { walk((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), dt); camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { const ex = mouse.x / innerWidth, ey = mouse.y / innerHeight, sp = dt * .9; if (ey < .1) look.pitch = Math.min(1, look.pitch + sp); if (ey > .93) look.pitch = Math.max(-1.1, look.pitch - sp); if (ex < .06) look.yaw += sp; if (ex > .94) look.yaw -= sp; const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
+  else { walk((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), dt); camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { { const ex = mouse.x / innerWidth, ey = mouse.y / innerHeight, sp = ctl.flat && Math.min(ex, 1 - ex, ey, 1 - ey) > .02 ? 0 : dt * .9; if (ey < .1) look.pitch = Math.min(1, look.pitch + sp); if (ey > .93) look.pitch = Math.max(-1.1, look.pitch - sp); if (ex < .06) look.yaw += sp; if (ex > .94) look.yaw -= sp; } const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
   if (!settle) runGround(dt); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
   renderer.render(scene, camera);
 });
@@ -313,4 +314,4 @@ renderer.xr.addEventListener('sessionend', () => { document.body.classList.remov
 $('vr').onclick = enter; $('menu').onclick = () => { audio(); click('menu'); };
 (async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch {} $('vr').hidden = !ok; $('vrmsg').textContent = ok ? '' : window.self !== window.top ? 'Screen version. VR needs the hosted copy of this lesson.' : 'On a Quest 3, open this page in the headset browser to play in VR.'; })();
 resize(); flatTables(); load(0); S.menu = true; S.started = false; renderPanel();
-window.lesson = { H, groups, get sign() { return floatSign.m.visible ? floatSign : stations[cur() ? side() : 'out'].sign; }, S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), aimAt: k => { const m = ghosts.filter(g => g.userData.slot)[k], l = ghosts.find(g => g.userData.of === m); return l ? l.getWorldPosition(V()) : m.geometry.boundingBox.getCenter(V()); }, where: () => where, moving: () => moving, scene };
+window.lesson = { over: () => ghosts.filter(g => g.userData.slot).indexOf(ctl.flat), H, tracks, groups, get sign() { return floatSign.m.visible ? floatSign : stations[cur() ? side() : 'out'].sign; }, S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), aimAt: k => { const m = ghosts.filter(g => g.userData.slot)[k], l = ghosts.find(g => g.userData.of === m); return l ? l.getWorldPosition(V()) : m.geometry.boundingBox.getCenter(V()); }, where: () => where, moving: () => moving, scene };

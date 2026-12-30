@@ -5,6 +5,8 @@ import { houseLayers, crew, G, HOLE, shell } from './building.js';
 import { framing } from './steps.js';
 import * as T from './trades.js';
 import { extend } from './more.js';
+import * as C from './commercial.js';
+import * as D from './commercial2.js';
 const rod = (a, b, r = .3) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), g = new THREE.CylinderGeometry(r * I, r * I, d.length() * I, 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); const m = p.add(q).multiplyScalar(.5 * I); g.translate(m.x, m.y, m.z); return g; };
 const range = (a, b, s) => { const o = []; for (let v = a; v <= b + .01; v += s) o.push(v); return o; };
 
@@ -143,7 +145,13 @@ export const lessons = [
   { id: 'flooring', name: 'Floors and tile', layers: T.LAY, steps: T.flooring.steps, setup: T.flooring.setup, inside: true, home: 'back' },
   { id: 'cabinets', name: 'Cabinets and trim', layers: T.LAY, steps: T.cabinets.steps, setup: T.cabinets.setup, inside: true, home: 'back' },
   { id: 'final', name: 'Final walkthrough', layers: T.LAY, steps: T.final.steps, setup: T.final.setup, inside: true, home: 'back' },
+  // Commercial. `C` holds structure and outside, `D` holds systems and inside work.
+  ...[['cjob', 'How commercial jobs run', C], ['csafety', 'Commercial site safety', C], ['footings', 'Footings and piers', C], ['steel', 'Structural steel', C], ['deck', 'Decks and slabs', C], ['block', 'Block walls', C], ['flatroof', 'Flat roofing', C], ['storefront', 'Glass storefront', C],
+    ['conduit', 'Commercial electrical', D], ['cplumb', 'Commercial plumbing', D], ['rooftop', 'Heating and cooling', D], ['sprinkler', 'Sprinklers and alarms', D], ['metalstud', 'Metal studs, fire walls', D], ['ceiling', 'Drop ceilings', D], ['access', 'Doors and access', D], ['closeout', 'Commercial closeout', D],
+  ].map(([id, name, m]) => ({ id, name, track: 1, clear: m === C, layers: T.LAY, steps: m[id].steps, setup: m[id].setup, note: m[id].note, ...(m === D ? { inside: true, home: 'back' } : {}), ...(id === 'footings' ? { noSlab: true } : {}), ...(id === 'deck' ? { noSlab: true, floor: b => (b.deckLevel ?? -6) * I } : {}) })),
 ];
-for (const l of lessons) l.steps = extend(l.id, l.steps);
-// Menu groups, in the order a house gets built.
-export const groups = [['Start here', 'plans hazards site foundation'], ['Structure', 'floor framing stairs'], ['Outside', 'roofing windows brick'], ['Systems', 'plumbing electrical hvac insulation'], ['Inside finish', 'drywall painting flooring cabinets final']].map(([name, ids]) => ({ name, items: ids.split(' ').map(id => lessons.findIndex(l => l.id === id)) }));
+for (const l of lessons) l.track ??= 0, l.steps = extend(l.id, l.steps);
+// Two main categories, each with groups of lessons in building order.
+export const tracks = [{ name: 'Residential', about: 'Build a house, from bare ground to the final walkthrough.' }, { name: 'Commercial', about: 'Build offices, stores and schools with steel, concrete and block.' }];
+export const groups = [['Start here', 'plans hazards site foundation'], ['Structure', 'floor framing stairs'], ['Outside', 'roofing windows brick'], ['Systems', 'plumbing electrical hvac insulation'], ['Inside finish', 'drywall painting flooring cabinets final'],
+  ['Start here', 'cjob csafety', 1], ['Structure', 'footings steel deck block', 1], ['Outside', 'flatroof storefront', 1], ['Systems', 'conduit cplumb rooftop sprinkler', 1], ['Inside finish', 'metalstud ceiling access closeout', 1]].map(([name, ids, track = 0]) => ({ name, track, items: ids.split(' ').map(id => lessons.findIndex(l => l.id === id)) }));
