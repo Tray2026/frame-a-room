@@ -5,6 +5,9 @@ import { Building, G } from './building.js';
 import * as gfx from './gfx.js';
 import { createBuild } from './build.js';
 import { lessons, groups, tracks } from './lessons.js';
+import { jobsite, moods, indoorWindows } from './jobsite.js';
+import { thin } from './nature.js';
+import * as sound from './audio.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -16,6 +19,12 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, .03
 rig.add(camera); scene.add(rig); const site = buildSite(scene), props = scene.children.filter(o => o.userData.keep);
 gfx.dressAll(baseMat); gfx.start(renderer, scene);
 let lesson = lessons[0], steps = lesson.steps;
+// Residential lessons happen in a neighborhood, commercial lessons downtown.
+let job = null, jobT = -1; function setJob(t) { if (t === jobT) return; jobT = t; job = jobsite(t); sound.setTheme(t); if (!job.g.parent) { scene.add(job.g); job.g.userData.outside = true; job.win = indoorWindows(t); scene.add(job.win.g); } site.settle(moods[t], job.g, t); if (job.field) job.field.visible = gfx.quality.high; }
+gfx.onQuality.push(h => { if (job?.field) job.field.visible = h; });
+const wins = () => [jobsite.made[0], jobsite.made[1]].filter(Boolean).map(j => j.win);
+const indoors = () => lesson.home === 'back' && !lesson.open;
+const open = (x, z) => !job.solid.some(b => x > b.x0 - .3 && x < b.x1 + .3 && z > b.z0 - .3 && z < b.z1 + .3);
 const B = new Building(scene, lesson.layers), dirty = () => (renderer.shadowMap.needsUpdate = true);
 
 /* ---------- small utilities ---------- */
@@ -24,9 +33,7 @@ const ease = k => k * k * (3 - 2 * k);
 function tween(dur, fn, done, delay = 0) { const t = { t0: null, dur, fn, done, delay }; tweens.add(t); return t; }
 function runTweens(dt) { for (const t of [...tweens]) { if (t.t0 === null) t.t0 = now + t.delay; if (now < t.t0) continue; const k = Math.min(1, (now - t.t0) / t.dur); t.fn(k); if (k >= 1) { tweens.delete(t); t.done?.(); } } }
 const wait = (s, f) => tween(.001, () => {}, f, s);
-let ac; const audio = () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume().catch(() => {}); } catch {} };
-function tone(f, d, type = 'sine', v = .12, at = 0) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); }
-const snd = { hit: () => { tone(190, .09, 'square', .1); tone(95, .14, 'triangle', .2); }, good: () => { tone(660, .16); tone(990, .3, 'sine', .1, .11); }, bad: () => tone(150, .28, 'sawtooth', .07), tap: () => tone(480, .05, 'sine', .07), creak: () => { tone(70, .7, 'sawtooth', .05); } };
+const audio = sound.wake, snd = sound.snd;
 
 /* ---------- stations: table + sign + floor pad, one outside and one inside ---------- */
 const ui = new THREE.Group(); scene.add(ui);
@@ -74,9 +81,11 @@ const inXR = () => renderer.xr.isPresenting;
 
 const lamp = new THREE.PointLight('#fff3df', 0, 6, 1.4); lamp.position.set(0, 2.1, -1.9); scene.add(lamp);
 /* ---------- movement ---------- */
+let stride = 0; const footing = (x, z) => BM.X.on ? (BM.covered(x, z, rig.position.y - H.off) || BM.X.env === 'city' ? 'hard' : ['desert', 'beach', 'snow'].includes(BM.X.env) ? 'grit' : 'soft') : floorAt(x, z) > GROUND + .01 ? 'hard' : jobT || Math.hypot(x, z) < 6.2 ? 'grit' : 'soft';
+const paces = (h, dx, dz) => { stride += Math.hypot(dx, dz); if (stride > .72) { stride = 0; snd.step(footing(h.x, h.z)); } };
 const fade = new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 8), new THREE.MeshBasicMaterial({ color: '#0b0d0f', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, fog: false })); fade.renderOrder = 999; fade.visible = false; camera.add(fade);
 const look = { yaw: 0, pitch: -.15 }; let where = 'out', moving = false;
-function warp(fn) { if (moving) return; moving = true; fade.visible = true; tween(.16, k => fade.material.opacity = k, () => { fn(); tween(.2, k => fade.material.opacity = 1 - k, () => { fade.visible = false; moving = false; }, .05); }); }
+function warp(fn) { if (moving) return; moving = true; snd.whoosh(); fade.visible = true; tween(.16, k => fade.material.opacity = k, () => { fn(); tween(.2, k => fade.material.opacity = 1 - k, () => { fade.visible = false; moving = false; }, .05); }); }
 const floorAt = (x, z) => Math.abs(x) < 74 * I && z < 2 * I && z > -122 * I ? (lesson.floor ? lesson.floor(B) : 0) : GROUND;
 const inside = (x, z) => lesson.inside &&  Math.abs(x) < 1.85 && z < 0 && z > -3.05;
 function place(x, z, yaw, feet = 0) {
@@ -90,9 +99,10 @@ const farOff = () => { if (BM.X.on) return true; const s = stations[cur() ? side
 function walk(x, y, dt) {
   const m = Math.hypot(x, y); still = m < .15 ? still + dt : 0; vign.visible = inXR() && m >= .15; if (m < .15 || moving) return;
   const d = camera.getWorldDirection(V()); d.y = 0; if (d.lengthSq() < 1e-6) return; d.normalize(); const v = 1.9 * dt * Math.min(1, (m - .15) / .75) / m, h = headPos();
-  let dx = (d.x * y - d.z * x) * v, dz = (d.z * y + d.x * x) * v; if (BM.X.on) { const F = BM.free; if (F(h.x, h.z)) { if (!F(h.x + dx, h.z + dz)) { if (F(h.x + dx, h.z)) dz = 0; else if (F(h.x, h.z + dz)) dx = 0; else return; } } else if (Math.hypot(h.x + dx, h.z + dz) > Math.hypot(h.x, h.z)) return; rig.position.x += dx; rig.position.z += dz; return; }
+  let dx = (d.x * y - d.z * x) * v, dz = (d.z * y + d.x * x) * v; if (BM.X.on) { const F = BM.free; if (F(h.x, h.z)) { if (!F(h.x + dx, h.z + dz)) { if (F(h.x + dx, h.z)) dz = 0; else if (F(h.x, h.z + dz)) dx = 0; else return; } } else if (Math.hypot(h.x + dx, h.z + dz) > Math.hypot(h.x, h.z)) return; paces(h, dx, dz); rig.position.x += dx; rig.position.z += dz; return; }
   const r = Math.hypot(h.x + dx, h.z + dz); if (r > 11 && r > Math.hypot(h.x, h.z)) return;
-  rig.position.x += dx; rig.position.z += dz;
+  if (open(h.x, h.z) && !open(h.x + dx, h.z + dz)) { if (open(h.x + dx, h.z)) dz = 0; else if (open(h.x, h.z + dz)) dx = 0; else return; }
+  paces(h, dx, dz); rig.position.x += dx; rig.position.z += dz;
 }
 function runGround(dt) {
   if (moving) return; if (BM.X.on) return buildGround(dt); const h = headPos(), y = floorAt(h.x, h.z) + H.off; rig.position.y += (y - rig.position.y) * Math.min(1, dt * 12); const w = inside(h.x, h.z) ? 'in' : 'out', f = farOff();
@@ -137,7 +147,7 @@ function show(i) {
   const s = cur(), st = stations[side()], nx = s.opts?.length;
   if (s.opts) { s.opts.forEach((o, k) => { const g = sample(o); const x = nx === 1 ? 0 : nx === 2 ? (k ? .33 : -.33) : (k - 1) * .45; g.position.set(x, 29.5 * I, 0); g.userData.o = o; g.userData.home = g.position.clone(); const l = label(o.l, nx > 2 ? .42 : .5); l.position.set(x, .7, .235); l.rotation.x = -.6; st.table.add(g, l); options.push(g, l); });
     s.slots.forEach(sl => { const g = sl.g(); const m = new THREE.Mesh(g, ghostMat.clone()); g.computeBoundingBox(); m.userData.slot = sl; m.scale.setScalar(1.0); B.root.add(m); ghosts.push(m); if (sl.l) { const c = g.boundingBox.getCenter(V()), l = label(sl.l, .24, .11, '#ff6a13'); if (s.auto) l.position.set(c.x, c.y, g.boundingBox.max.z + .07); else l.position.set(c.x, 1 + .16 * s.slots.indexOf(sl), .12); if (sl.lp) l.position.set(...sl.lp.map(v => v * I)); l.userData.of = m; ghosts.push(l); B.root.add(l); } }); }
-  reveal(); B.shear.visible = true; dirty(); renderPanel();
+  reveal(); B.shear.visible = true; if (s.end) snd.done(); dirty(); renderPanel();
 }
 // While reading, the materials stay hidden. A single outline still shows where the piece will go.
 function reveal() { const s = cur(), st = stations[side()], ask = S.phase !== 'learn'; for (const k in stations) stations[k].table.visible = !!s.opts && ask && st === stations[k]; const one = s.slots?.length === 1; ghosts.forEach(g => g.visible = ask || one); }
@@ -148,14 +158,15 @@ function menuPanel() {
   const d = saved(), tick = i => { const v = d[lessons[i].id]; return v ? `  ✓ ${v[0]}/${v[1]}` : ''; }, p = { title: 'Choose a category', body: '', note: '', count: '', progress: 0, grid: 2, buttons: [] };
   if (S.menu === 'height') return { ...p, title: 'Height', body: `You see from ${feet(camera.position.y + H.off)}. Sitting lifts you to standing eye level.`, buttons: [{ id: 'H-standing', label: (H.mode === 'standing' ? '✓ ' : '') + 'Standing', alt: H.mode !== 'standing' }, { id: 'H-sitting', label: (H.mode === 'sitting' ? '✓ ' : '') + 'Sitting', alt: H.mode !== 'sitting' }, { id: 'H-up', label: 'Raise 2"', alt: 1 }, { id: 'H-down', label: 'Lower 2"', alt: 1 }, { id: 'menu', label: 'Done' }] };
   if (typeof S.menu === 'number') { const g = groups[S.menu - 1]; return { ...p, title: g.name, body: `${tracks[g.track].name} lessons, in the order the work gets done.`, buttons: [...g.items.map(i => ({ id: 'L' + i, label: lessons[i].name + tick(i) })), { id: 'T' + g.track, label: 'Back', alt: 1 }] }; }
+  if (S.menu === 'A') return { ...p, title: 'Sound', body: 'Each category has its own music and job site sounds. Select one to change how loud it is.', buttons: [{ id: 'A-music', label: `Music: ${sound.LEVELS[sound.set.music].toLowerCase()}` }, { id: 'A-fx', label: `Effects: ${sound.LEVELS[sound.set.fx].toLowerCase()}` }, { id: 'menu', label: 'Done', alt: 1 }] };
   if (S.menu === 'G') return { ...p, title: 'Build your own', body: 'Design a building with the systems from the lessons, then have it inspected. Your work saves on this device.', buttons: [{ id: 'G0', label: 'Residential' }, { id: 'G1', label: 'Commercial' }, { id: 'menu', label: 'Back', alt: 1 }] };
   if (S.menu[0] === 'T') { const t = +S.menu[1], ls = lessons.filter(l => (l.track || 0) === t); return { ...p, title: tracks[t].name, count: `${ls.filter(l => d[l.id]).length} of ${ls.length} done`, body: tracks[t].about, buttons: [...groups.map((g, i) => ({ id: 'C' + i, label: g.name, t: g.track })).filter(g => g.t === t), { id: 'menu', label: 'Back', alt: 1 }] }; }
   p.count = `${lessons.filter(l => d[l.id]).length} of ${lessons.length} done`;
   p.body = inXR() ? 'Left stick walks. Right stick turns, or push it forward to teleport.' : matchMedia('(pointer:coarse)').matches ? 'Drag the background to look around.' : 'Drag to look around. Walk with W A S D or the arrow keys.';
-  p.buttons = tracks.map((t, i) => ({ id: 'T' + i, label: `${t.name} lessons` })); p.buttons.push({ id: 'G', label: 'Build your own' }, { id: 'Q', label: gfx.quality.high ? 'Graphics: high' : 'Graphics: fast', alt: 1 }); if (inXR()) p.buttons.push({ id: 'H-menu', label: `Height: ${H.mode}`, alt: 1 }); if (BM.X.on) p.buttons.push({ id: 'resume', label: 'Back to your build', alt: 1 }); else if (S.started) p.buttons.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 }); return p;
+  p.buttons = tracks.map((t, i) => ({ id: 'T' + i, label: `${t.name} lessons` })); p.buttons.push({ id: 'G', label: 'Build your own' }, { id: 'Q', label: gfx.quality.high ? 'Graphics: high' : 'Graphics: fast', alt: 1 }, { id: 'A-menu', label: 'Sound', alt: 1 }); if (inXR()) p.buttons.push({ id: 'H-menu', label: `Height: ${H.mode}`, alt: 1 }); if (BM.X.on) p.buttons.push({ id: 'resume', label: 'Back to your build', alt: 1 }); else if (S.started) p.buttons.push({ id: 'resume', label: `Back to ${lesson.name}`, alt: 1 }); return p;
 }
-function load(i) { if (BM.X.on) leaveBuild(); lesson = lessons[i]; steps = lesson.steps; B.reset(lesson.layers); Object.assign(S, { menu: false, started: true, score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); site.slab.visible = !lesson.noSlab; props.forEach(p => p.visible = !lesson.clear); stations.in.g.visible = !!lesson.inside && !lesson.home; stations.back.g.visible = lesson.home === 'back'; stations.out.g.visible = lesson.home !== 'back'; sheetBoard.visible = !!lesson.sheet; if (lesson.sheet) { sheetBoard.material.map ??= lesson.sheet(); sheetBoard.material.needsUpdate = true; } lesson.setup?.(B); dirty(); S.i = 0; goTo(lesson.home || 'out'); show(0); }
-function build(m) { clear(ghosts); clear(options); clear(effects); held.fill(null); loadOn = false; S.menu = false; S.busy = false; for (const k in stations) stations[k].g.visible = false; for (const o of [B.root, site.slab, site.stack, sheetBoard, ...props]) o.visible = false; floatSign.m.visible = false; BM.enter(m); renderPanel(); }
+function load(i) { lesson = lessons[i]; steps = lesson.steps; setJob(lesson.track || 0); thin(job.field, inXR()); if (BM.X.on) { leaveBuild(); sound.setTheme(jobT); } B.reset(lesson.layers); Object.assign(S, { menu: false, started: true, score: 0, scored: 0, xrayOn: false, pull: false, unlocked: false }); for (const w of wins()) { w.g.visible = w === job.win && indoors(); w.g.position.z = ['hvac', 'cabinets'].includes(lesson.id) ? .8 : 0; } site.slab.visible = !lesson.noSlab; props.forEach(p => p.visible = !lesson.clear); stations.in.g.visible = !!lesson.inside && !lesson.home; stations.back.g.visible = lesson.home === 'back'; stations.out.g.visible = lesson.home !== 'back'; sheetBoard.visible = !!lesson.sheet; if (lesson.sheet) { sheetBoard.material.map ??= lesson.sheet(); sheetBoard.material.needsUpdate = true; } lesson.setup?.(B); dirty(); S.i = 0; goTo(lesson.home || 'out'); show(0); }
+function build(m) { clear(ghosts); clear(options); clear(effects); held.fill(null); loadOn = false; S.menu = false; S.busy = false; for (const k in stations) stations[k].g.visible = false; for (const o of [B.root, site.slab, site.stack, sheetBoard, ...props, ...wins().map(w => w.g)]) o.visible = false; floatSign.m.visible = false; sound.setTheme(m); BM.enter(m); renderPanel(); }
 function leaveBuild() { BM.exit(); B.root.visible = site.stack.visible = true; floatSign.m.visible = false; rig.rotation.y = 0; }
 function panel() {
   if (S.menu) return menuPanel(); if (BM.X.on) return BM.panel();
@@ -182,6 +193,7 @@ function renderPanel() {
 }
 // Glowing beads that follow a path (water, air, current). Points are in inches.
 function flow(pts, color, secs, done, n = 9) {
+  snd.flow(secs);
   const c = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) c.add(new THREE.LineCurve3(V(...pts[i - 1]).multiplyScalar(I), V(...pts[i]).multiplyScalar(I)));
   const g = new THREE.Group(), geo = new THREE.SphereGeometry(.026, 10, 8), m = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, fog: false }); for (let i = 0; i < n; i++) { const o = new THREE.Mesh(geo, m); o.renderOrder = 5; g.add(o); } B.root.add(g); effects.push(g);
   tween(secs, k => g.children.forEach((o, i) => { const u = k * 2.2 - i / n; o.visible = u > 0 && k < 1; if (o.visible) o.position.copy(c.getPointAt(u % 1)); }), done);
@@ -199,19 +211,19 @@ function sagDemo(msg) {
   const m = new THREE.Mesh(G.flat(), baseMat.stud); m.castShadow = true; B.root.add(m); effects.push(m);
   const arrows = [-.35, 0, .35].map(x => { const a = new THREE.Mesh(new THREE.ConeGeometry(.07, .2, 16).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#d92b12' })); const s = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .22, 10), a.material); s.position.y = .2; a.add(s); a.position.set(x, 2.62, -.045); B.root.add(a); effects.push(a); return a; });
   const f = k => { bend(m, .15 * k); arrows.forEach(a => a.position.y = 2.62 - .28 * k - (.15 * k) * (1 - (a.position.x / .61) ** 2)); };
-  snd.hit(); tween(1.5, k => f(ease(k)), () => { snd.creak(); wait(1.4, () => { clear(effects); ghosts.forEach(g => g.visible = true); wrong(msg); }); }, .5);
+  snd.hit('stud'); tween(1.5, k => f(ease(k)), () => { snd.creak(); wait(1.4, () => { clear(effects); ghosts.forEach(g => g.visible = true); wrong(msg); }); }, .5);
 }
 function tryPlace(opt, ghost) {
   const s = cur(), o = opt.userData.o, sl = ghost.userData.slot; if (S.busy) return;
   if (o.sag) { home(opt); return sagDemo(o.no); }
   if (!o.ok || sl.no) { home(opt); return wrong(o.no || sl.no); }
-  score(true); S.busy = true; S.note = s.crew ? 'Nailed in. The crew is finishing the rest…' : ''; S.good = true; clear(options); clear(ghosts);
+  score(true); snd.material(s.mat); S.busy = true; S.note = s.crew ? 'Nailed in. The crew is finishing the rest…' : ''; S.good = true; clear(options); clear(ghosts);
   const m = B.add(s.layer, sl.g(), s.mat, s.part), dz = side() === 'in' ? -.35 : .35;
   tween(.28, k => m.position.z = dz * (1 - ease(k)), () => { m.position.z = 0; snd.hit(); dirty(); wait(.17, snd.hit); if (s.crew) wait(.45, () => drop(s.crew(B), finish)); else wait(.4, finish); }); renderPanel();
 }
 function home(opt) { const st = stations[side()].table; st.attach(opt); const p = opt.position.clone(), q = opt.quaternion.clone(); tween(.25, k => { opt.position.lerpVectors(p, opt.userData.home, ease(k)); opt.quaternion.copy(q).slerp(new THREE.Quaternion(), ease(k)); }); }
 function click(id) {
-  if (S.busy || moving) return; const s = cur(); snd.tap(); if (id === 'Q') { gfx.setQuality(!gfx.quality.high, true); return renderPanel(); } if (id === 'G') { S.menu = 'G'; return renderPanel(); } if (id[0] === 'G') return warp(() => build(+id[1]));
+  if (S.busy || moving) return; const s = cur(); snd.tap(); if (id === 'Q') { gfx.setQuality(!gfx.quality.high, true); return renderPanel(); } if (id[0] === 'A') { if (id === 'A-menu') S.menu = 'A'; else sound.change(id.slice(2)); return renderPanel(); } if (id === 'G') { S.menu = 'G'; return renderPanel(); } if (id[0] === 'G') return warp(() => build(+id[1]));
   if (BM.X.on && !S.menu && id !== 'menu') return BM.click(id); if (BM.X.on) BM.cancel();
   if (id === 'nextL') return warp(() => load(lessons.indexOf(lesson) + 1)); if (id[0] === 'T') { S.menu = id; return renderPanel(); } if (id[0] === 'C') { S.menu = +id.slice(1) + 1; return renderPanel(); }
   if (id[0] === 'H') { const [, m] = id.split('-'); if (m === 'menu') S.menu = 'height'; else if (m === 'up' || m === 'down') setHeight(H.mode, H.adj + (m === 'up' ? .05 : -.05)); else setHeight(m, 0); return renderPanel(); }
@@ -270,13 +282,13 @@ function target(r) {
 function press(i, r) {
   audio(); downAt[i] = now; if (held[i]) return true; const t = target(r); if (!t) return BM.X.on && !S.menu && !moving ? BM.press(i, r) : false;
   if (t.btn) { click(t.btn.id); return true; } if (BM.X.on) return true; if (t.pad) { warp(() => goTo(t.pad)); return true; } if (t.part) { if (!S.busy) findHit(t.part); return true; }
-  if (t.opt && !S.busy && !held.includes(t.opt)) { held[i] = t.opt; sticky[i] = false; scene.attach(t.opt); snd.tap(); pulse(i, .3, 30); return true; } return false;
+  if (t.opt && !S.busy && !held.includes(t.opt)) { held[i] = t.opt; sticky[i] = false; scene.attach(t.opt); snd.grab(); pulse(i, .3, 30); return true; } return false;
 }
 function release(i, r) {
   if (BM.X.on) { if (i === BM.X.hand) BM.release(i, r); return; }
   const o = held[i]; if (!o) return; const g = ghostUnder(r, o);
   if (!g && !sticky[i] && now - downAt[i] < .3) { sticky[i] = true; return; }
-  held[i] = null; sticky[i] = false; if (g) { pulse(i, .8, 60); tryPlace(o, g); } else home(o);
+  held[i] = null; sticky[i] = false; if (g) { pulse(i, .8, 60); tryPlace(o, g); } else { snd.drop(); home(o); }
 }
 const pulse = (i, a, ms) => { try { srcs[i]?.gamepad?.hapticActuators?.[0]?.pulse(a, ms); } catch {} };
 
@@ -301,7 +313,7 @@ function runXR(dt) {
     k.line.scale.z = d; k.dot.position.copy(r.at(d, V()));
     const gp = srcs[i].gamepad, ax = gp?.axes; if (ax && ax.length >= 4) {
       let x = ax[2], y = ax[3]; if (srcs[i].handedness === 'left') { mx = x; my = -y; x = y = 0; } if (BM.X.on && BM.over) { if (Math.abs(x) > .2) BM.spin(-x * dt * 1.6); x = y = 0; } if (Math.abs(x) > .7 && !k.turned && !k.aim) { k.turned = true; snapTurn(x > 0 ? -Math.PI / 6 : Math.PI / 6); } else if (Math.abs(x) < .3) k.turned = false;
-      if (y < -.6) { k.aim = true; const fy = rig.position.y - H.off, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; const land = t > 0 && r.at(Math.min(t, 7), V()); if (land && (!BM.X.on || BM.free(land.x, land.z))) { const p = r.at(Math.min(t, 7), V()); p.y = (BM.X.on ? BM.floorAt(p.x, p.z, fy) : floorAt(p.x, p.z)) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
+      if (y < -.6) { k.aim = true; const fy = rig.position.y - H.off, t = r.direction.y < -.02 ? (fy - r.origin.y) / r.direction.y : -1; k.spot = null; const land = t > 0 && r.at(Math.min(t, 7), V()); if (land && (BM.X.on ? BM.free : open)(land.x, land.z)) { const p = r.at(Math.min(t, 7), V()); p.y = (BM.X.on ? BM.floorAt(p.x, p.z, fy) : floorAt(p.x, p.z)) + .02; tele.position.copy(p); k.spot = p.clone(); } tele.visible = !!k.spot; }
       else if (k.aim && y > -.3) { k.aim = false; tele.visible = false; if (k.spot) { const s = k.spot; warp(() => place(s.x, s.z, null, s.y)); } }
       const a = gp.buttons[4]?.pressed; if (a && !k.xb && BM.X.on) BM.turn(); else if (a && !k.xb && S.unlocked && !S.busy) { setXray(!S.xrayOn); renderPanel(); } k.xb = a;
     }
@@ -329,13 +341,15 @@ renderer.setAnimationLoop(time => {
   if (inXR()) { if (settle && --settle === 0) { setHeight(H.mode); if (BM.X.on) BM.layout(); else goTo(S.menu && !S.started ? 'out' : side()); } runXR(dt); }
   else if (overview()) { const t = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), z = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0); BM.orbit.yaw += t * dt * 1.4; if (z) zoom(1 - z * dt); rig.position.set(0, 0, 0); rig.rotation.y = 0; BM.camera(camera); vign.visible = false; }
   else { walk((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), dt); camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); if (held[2]) { { const ex = mouse.x / innerWidth, ey = mouse.y / innerHeight, sp = ctl.flat && Math.min(ex, 1 - ex, ey, 1 - ey) > .02 ? 0 : dt * .9; if (ey < .1) look.pitch = Math.min(1, look.pitch + sp); if (ey > .93) look.pitch = Math.max(-1.1, look.pitch - sp); if (ex < .06) look.yaw += sp; if (ex > .94) look.yaw -= sp; } const r = mray(); carry(2, r, 1.05); ctl.flat = ghostUnder(r); } else ctl.flat = null; }
-  if (!settle) runGround(dt); if (BM.X.on) BM.tick(now, overview() ? camera.position : null); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
+  if (!settle) runGround(dt); if (BM.X.on) BM.tick(now, overview() ? camera.position : null); else job.tick(now); const pul = .3 + .14 * Math.sin(now * 4), on = [ctl[0].g, ctl[1].g, ctl.flat]; for (const g of ghosts) if (g.userData.slot) { const h = on.includes(g); g.material.opacity = h ? .75 : pul; g.material.color.set(h ? '#1fa35a' : '#ff6a13'); }
+  { const h = headPos(); sound.tick(BM.X.on ? !(BM.over) && !!BM.covered(h.x, h.z, rig.position.y - H.off) : where === 'in'); }
+  if (job.win.g.visible && !moving && gfx.look.env) job.win.shoot(renderer, scene);
   gfx.frame(scene, camera, dt);
 });
-async function enter() { audio(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor'] }); camera.clearViewOffset(); await renderer.xr.setSession(s); } catch (e) { $('vrmsg').textContent = 'VR did not start: ' + e.message; } }
-renderer.xr.addEventListener('sessionstart', () => { held[2] = null; look.yaw = 0; flatTables(); settle = 4; document.body.classList.add('xr'); renderPanel(); });
-renderer.xr.addEventListener('sessionend', () => { document.body.classList.remove('xr'); flatTables(); H.off = 0; resize(); if (BM.X.on) BM.layout(); else goTo(side()); });
+async function enter() { audio(); try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor'] }); camera.clearViewOffset(); await renderer.xr.setSession(s); s.addEventListener('visibilitychange', () => sound.pause(s.visibilityState === 'hidden')); s.addEventListener('end', () => sound.pause(false)); } catch (e) { $('vrmsg').textContent = 'VR did not start: ' + e.message; } }
+renderer.xr.addEventListener('sessionstart', () => { held[2] = null; look.yaw = 0; flatTables(); settle = 4; thin(job.field, true); document.body.classList.add('xr'); renderPanel(); });
+renderer.xr.addEventListener('sessionend', () => { document.body.classList.remove('xr'); thin(job.field, false); flatTables(); H.off = 0; resize(); if (BM.X.on) BM.layout(); else goTo(side()); });
 $('vr').onclick = enter; $('menu').onclick = () => { audio(); click('menu'); };
 (async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch {} $('vr').hidden = !ok; $('vrmsg').textContent = ok ? '' : window.self !== window.top ? 'Screen version. VR needs the hosted copy of this lesson.' : 'On a Quest 3, open this page in the headset browser to play in VR.'; })();
 resize(); flatTables(); load(0); S.menu = true; S.started = false; renderPanel();
-window.lesson = { BM, gfx, go: i => { S.menu = false; load(i); }, over: () => ghosts.filter(g => g.userData.slot).indexOf(ctl.flat), H, tracks, groups, get sign() { if (BM.X.on) return floatSign; return floatSign.m.visible ? floatSign : stations[cur() ? side() : 'out'].sign; }, S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), aimAt: k => { const m = ghosts.filter(g => g.userData.slot)[k], l = ghosts.find(g => g.userData.of === m); return l ? l.getWorldPosition(V()) : m.geometry.boundingBox.getCenter(V()); }, where: () => where, moving: () => moving, scene };
+window.lesson = { BM, gfx, sound, get job() { return job; }, get jobT() { return jobT; }, go: i => { S.menu = false; load(i); }, over: () => ghosts.filter(g => g.userData.slot).indexOf(ctl.flat), H, tracks, groups, get sign() { if (BM.X.on) return floatSign; return floatSign.m.visible ? floatSign : stations[cur() ? side() : 'out'].sign; }, S, get steps() { return steps; }, lessons, look, floatSign, probe: w => { const o = headPos(); return target(new THREE.Ray(o, w.clone().sub(o).normalize()))?.part?.userData.part; }, signs, stations, B, rig, camera, renderer, options: () => options.filter(o => o.userData.o), ghosts: () => ghosts.filter(g => g.userData.slot), aimAt: k => { const m = ghosts.filter(g => g.userData.slot)[k], l = ghosts.find(g => g.userData.of === m); return l ? l.getWorldPosition(V()) : m.geometry.boundingBox.getCenter(V()); }, where: () => where, moving: () => moving, scene };

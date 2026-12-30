@@ -1,7 +1,6 @@
 // Scene, materials, geometry helpers. All building dimensions are in inches, converted to metres.
 import * as THREE from 'three';
 import { sky as paintSky, wide } from './gfx.js';
-import { tree, foliage, tinted, grass } from './nature.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const I = 0.0254;
 export const GROUND = -6 * I;
@@ -84,21 +83,20 @@ export function sideSheet(z0, z1, y0, y1, x0, x1, h) { return sheet(z0, z1, y0, 
 export function buildSite(scene) {
   const wild = []; scene.fog = new THREE.Fog('#dfe3da', 25, 85);
   const flat = (r, m, y, s) => { const g = new THREE.CircleGeometry(r, 40); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i), p.getZ(i)); const o = new THREE.Mesh(g, m); o.position.y = y; o.receiveShadow = true; scene.add(o); return o; };
-  wild.push(flat(88, baseMat.grass, GROUND - .02), flat(6.2, baseMat.dirt, GROUND));
+  wild.push(flat(6.2, baseMat.dirt, GROUND)); wild[0].userData.outside = true;
   const slab = new THREE.Mesh(box(-74, 74, -8, 0, -122, 2), baseMat.concrete); slab.receiveShadow = true; scene.add(slab);
   const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
-  // lumber stack, fence and trees
+  // material stacks
   const st = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) st.push(box(-190, -94, -4.4 + r * 1.6, -2.9 + r * 1.6, 20 + c * 5.6, 25.4 + c * 5.6)); for (const x of [-180, -104]) st.push(box(x, x + 3.5, -6, -4.5, 20, 60)); const stack = add(merge(st), baseMat.stud);
-  const sh = []; for (let r = 0; r < 9; r++) sh.push(box(136, 184, -4 + r * .5, -3.55 + r * .5, -40, 56)); add(merge(sh), baseMat.osb).userData.keep = true;
-  const f = []; for (let i = -9; i < 9; i++) { f.push(box(i * 60, i * 60 + 4, -6, 44, -500, -496)); for (const y of [12, 32]) f.push(box(i * 60, i * 60 + 60, y, y + 5, -496, -495)); } wild.push(add(merge(f), baseMat.trim));
-  const wood = [], leaf = []; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + R() * .15, d = 19 + R() * 16, t = tree(Math.cos(a) * d, GROUND, Math.sin(a) * d, 2.4 + R() * 1.8, i); wood.push(...t.wood); for (const [g, k] of t.leaf) leaf.push(tinted(g, '#8db25a', k)); }
-  const lf = new THREE.Mesh(merge(leaf), foliage); lf.receiveShadow = false; scene.add(lf); baseMat.trunk ??= new THREE.MeshStandardMaterial({ color: '#6d5540', roughness: .9 }); const tk = new THREE.Mesh(merge(wood), baseMat.trunk); scene.add(tk); wild.push(lf, tk);
-  const gr = grass(5000, [-15, 15, -15, 15], GROUND - .02, '#8fae52', (x, z) => { const r = Math.hypot(x, z); return r > 6.1 && r < 15; }); scene.add(gr); wild.push(gr);
+  const sh = []; for (let r = 0; r < 9; r++) sh.push(box(136, 184, -4 + r * .5, -3.55 + r * .5, -40, 56)); const sheets = add(merge(sh), baseMat.osb); sheets.userData.keep = true;
   const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.position.set(5, 9, 7); sun.target.position.set(0, 1, -1.5); sun.castShadow = true; sun.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches && !navigator.xr ? 2048 : 4096); sun.shadow.radius = 1.6; sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -5, near: 1, far: 24 }); scene.add(sun, sun.target);
   // Swap sky, fog and light for a build mode place. No argument puts the lesson site back.
-  const mood = p => { paintSky(p); const s = p ? p.sun : ['#ffe7c2', 4.4]; scene.fog.color.set(p ? p.sky[2] : '#dfe3da'); [scene.fog.near, scene.fog.far] = p ? p.fog : [25, 95]; sun.color.set(s[0]); sun.intensity = s[1]; for (const o of wild) o.visible = !p; }; mood();
-  return { slab, stack, sun, mood };
+  let home = null, job = null;
+  const mood = p => { const q = p || home; paintSky(q); const s = q.sun; scene.fog.color.set(q.sky[2]); [scene.fog.near, scene.fog.far] = q.fog; sun.color.set(s[0]); sun.intensity = s[1]; for (const o of wild) o.visible = !p; if (job) job.visible = !p; };
+  // The lesson site: a neighborhood or a downtown job, with matching material stacks.
+  const settle = (p, g, metal) => { if (job) job.visible = false; home = p; job = g; stack.material = metal ? baseMat.duct : baseMat.stud; sheets.material = metal ? baseMat.drywall : baseMat.osb; mood(); };
+  return { slab, stack, sun, mood, settle };
 }
 export function label(text, w = .5, h = .115, bg = '#fffdf6', fg = '#15181b') {
   const c = canvas(512, Math.round(512 * h / w), (g, W, H) => { g.fillStyle = bg; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, 22); g.fill(); g.fillStyle = fg; let s = H * .56; do g.font = `700 ${s}px system-ui,Roboto,sans-serif`; while (g.measureText(text).width > W - 36 && --s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2); });

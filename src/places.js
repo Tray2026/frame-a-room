@@ -104,7 +104,7 @@ const light = (x, z, s = 1) => { cyl('#3c4349', x, z, Y - .1, Y + 5, .09, .06, 6
 const car = (x, z, c) => { bx('paint', c, x - 2.1, x + 2.1, Y + .35, Y + .95, z - .85, z + .85); quad('pane', '#2b3a45', [x - 1.5, Y + .95, z + .75], [x + 1.1, Y + .95, z + .75], [x + .7, Y + 1.45, z + .65], [x - 1.1, Y + 1.45, z + .65]); quad('pane', '#2b3a45', [x - 1.5, Y + .95, z - .75], [x + 1.1, Y + .95, z - .75], [x + .7, Y + 1.45, z - .65], [x - 1.1, Y + 1.45, z - .65]); for (const [a, b] of [[1.1, .7], [-1.5, -1.1]]) quad('pane', '#2b3a45', [x + a, Y + .95, z - .75], [x + a, Y + .95, z + .75], [x + b, Y + 1.45, z + .65], [x + b, Y + 1.45, z - .65]); bx('paint', c, x - 1.1, x + .7, Y + 1.43, Y + 1.49, z - .65, z + .65); for (const a of [-1.3, 1.3]) for (const b of [-.8, .8]) put('plain', new THREE.CylinderGeometry(.34, .34, .2, 10).rotateX(Math.PI / 2).translate(x + a, Y + .34, z + b), '#22262a'); };
 const fence = (x0, z0, x1, z1, c = '#f1efe8', solid) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2)), dx = (x1 - x0) / L, dz = (z1 - z0) / L, bar = (a, b, y0, y1, t) => bx('wood', c, Math.min(x0 + dx * a, x0 + dx * b) - (dz ? t : 0), Math.max(x0 + dx * a, x0 + dx * b) + (dz ? t : 0), Y + y0, Y + y1, Math.min(z0 + dz * a, z0 + dz * b) - (dx ? t : 0), Math.max(z0 + dz * a, z0 + dz * b) + (dx ? t : 0)); for (let i = 0; i <= n; i++) bar(i * L / n - .05, i * L / n + .05, -.1, solid ? 1.75 : 1.15, .06); if (solid) bar(0, L, .08, 1.65, .02); else for (const y of [.4, .85]) bar(0, L, y, y + .12, .025); };
 const ridge = (c, R0, h, n, seed, y = -3, cap) => { const pt = i => { const a = i / n * Math.PI * 2, v = Math.abs(Math.sin(i * 2.3 + seed) * .6 + Math.sin(i * 5.1 + seed * 3) * .4); return [Math.cos(a) * R0, y + h * (.45 + .55 * v), Math.sin(a) * R0]; }; for (let i = 0; i < n; i++) { const a = pt(i), b = pt((i + 1) % n); quad('far', c, [a[0], y, a[2]], [b[0], y, b[2]], b, a); if (cap) { const m = v => [v[0] * .995, Math.max(y, v[1] - h * .22 - Math.abs(Math.sin(v[1] * 9)) * h * .08), v[2] * .995]; quad('far', cap, m(a), m(b), [b[0] * .995, b[1], b[2] * .995], [a[0] * .995, a[1], a[2] * .995]); } } };
-mats.far = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+mats.gravel = () => wide(surface(std(), 'grit')); mats.far = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
 
 /* ---------- laying out a place ---------- */
 // near: [type, options, x, z, facing] with facing in quarter turns: 0 faces the street in front, 2 faces away.
@@ -131,6 +131,17 @@ const DECOR = {
 
 // Shadow a box throws on the ground, as a soft dark patch.
 function shadow(b, H) { const k = Math.min(H, 9), dx = -.55 * k, dz = -.8 * k, P = []; for (const [x, z] of [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]]) P.push([x, z], [x + dx, z + dz]); P.sort((a, c) => a[0] - c[0] || a[1] - c[1]); const half = q => { const s = []; for (const p of q) { while (s.length > 1 && (s.at(-1)[0] - s.at(-2)[0]) * (p[1] - s.at(-2)[1]) - (s.at(-1)[1] - s.at(-2)[1]) * (p[0] - s.at(-2)[0]) <= 0) s.pop(); s.push(p); } s.pop(); return s; }; const hull = [...half(P), ...half([...P].reverse())], v = []; for (let i = 1; i < hull.length - 1; i++) for (const p of [hull[0], hull[i], hull[i + 1]]) v.push([p[0], Y + .004, p[1]]); tris('shade', '#fff', v); }
+
+// Used by the lesson job sites. Draw a part at its own origin, then set it down turned and moved. Returns its footprint.
+export function at(x, z, turn, fn, shade = true) {
+  const keep = out; out = {}; fn(); const b = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, h: 0 };
+  for (const k in out) for (const g of out[k]) { g.rotateY(turn * Math.PI / 2).translate(x, 0, z); g.computeBoundingBox(); const q = g.boundingBox; b.x0 = Math.min(b.x0, q.min.x); b.x1 = Math.max(b.x1, q.max.x); b.z0 = Math.min(b.z0, q.min.z); b.z1 = Math.max(b.z1, q.max.z); b.h = Math.max(b.h, q.max.y); (keep[k] ??= []).push(g); }
+  out = keep; if (shade) shadow(b, b.h - Y); return b;
+}
+// Turn everything drawn since the last call into one mesh per material.
+export function emit(into, cast = false) { for (const k in out) { const o = new THREE.Mesh(mergeGeometries(out[k]), mat(k)); o.geometry.computeBoundingSphere(); if (k === 'shade') o.renderOrder = 1; o.castShadow = cast && CAST.has(k); o.receiveShadow = k !== 'far' && k !== 'shade'; into.add(o); } out = {}; }
+export const begin = () => { out = {}; }, far = f => { lite = true; f(); lite = false; };
+export { B as buildings, h as houseOf, shop as shopOf, bx, cyl, quad, flat, put, tree, light, car, fence, ridge, ground, pick };
 
 export function buildPlace(id, m, neighbors) {
   const P = places[id], L = LAY[id], g = new THREE.Group(), blocks = [], solid = [], shades = []; let cast = true, sea = null;

@@ -168,9 +168,11 @@ export function createBuild(o) {
     const p = X.p, D = info(X.m, X.tool), v = D.v; let n = 0, why = ''; const T = (e, f) => { if (!e) { f(); n++; } else if (e !== '-') why ||= e; };
     change(() => { for (const l of [0, 1]) { if (D.kind === 'edge') for (const [e] of p.outline(l)) { if (!p.d.w[l][e]) T(p.setWall(l, e, v), () => {}); } if (D.kind === 'ins') for (const e in p.d.w[l]) if (p.exterior(l, e) && !p.M.walls[p.d.w[l][e].t].bare) T(p.canIns(l, e), () => p.d.w[l][e].n = 1);
       if (D.kind === 'face') for (const e in p.d.w[l]) for (const s of ['a', 'b']) if (!p.M.walls[p.d.w[l][e].t].bare && p.inside(l, e, s) === (D.side === 'int') && !(v === 'wrap' && (p.M.walls[p.d.w[l][e].t].hard || p.d.w[l][e][s]))) T(p.canFace(l, e, s, v), () => p.d.w[l][e][s] = v);
-      if (D.kind === 'fin' || D.kind === 'under') for (const c of p.cells(l)) { p.cell(l, ...c)[D.kind === 'fin' ? 'f' : 'k'] = D.kind === 'fin' ? v : 1; n++; } } }); if (n) snd.hit(); else snd.bad(); say(why || (n ? '' : 'There is nothing left to do here.'));
+      if (D.kind === 'fin' || D.kind === 'under') for (const c of p.cells(l)) { p.cell(l, ...c)[D.kind === 'fin' ? 'f' : 'k'] = D.kind === 'fin' ? v : 1; n++; } } }); if (n) { matter(); snd.hit(); } else snd.bad(); say(why || (n ? '' : 'There is nothing left to do here.'));
   }
-  function apply(t) { if (!t) return; if (!t.ok && !t.del) { snd.bad(); say(t.msg || ''); return; } change(t.do); snd.hit(); say(''); }
+  // Let the placing sound match what was placed.
+  const matter = () => { if (!X.tool) return snd.material('stud'); const D = info(X.m, X.tool), k = D.kind; snd.material(D.mat || (k === 'cell' ? (X.m || !X.lvl ? 'concrete' : 'stud') : k === 'under' ? 'drywall' : k === 'ins' ? 'insul' : k === 'roof' ? (X.m ? 'felt' : 'shingle') : k === 'fin' ? (/carpet/i.test(D.n) ? 'fabric' : /tile|concrete/i.test(D.n) ? 'tile' : 'plank') : k === 'edge' ? (/glass|storefront/i.test(D.n) ? 'glass' : D.hard ? 'cmu' : X.m ? 'duct' : 'stud') : /sink|toilet|tub|shower|lavator/i.test(D.n) ? 'tile' : /tree|bush|plant|flower|garden/i.test(D.n) ? 'dirt' : /sofa|bed|chair|rug/i.test(D.n) ? 'fabric' : /panel|light|unit|heat|air|fridge|range|vent|grille|sprinkler|alarm|pump|meter|rack|thermostat|furnace/i.test(D.n) ? 'metal' : 'stud')); };
+  function apply(t) { if (!t) return; if (!t.ok && !t.del) { snd.bad(); say(t.msg || ''); return; } change(t.do); matter(); snd.hit(); say(''); }
   function press(i, r) {
     if (X.busy) return false; X.hand = i; const q = local(r); if (!X.tool) { const h = !['start', 'sure', 'where'].includes(X.page) && itemHit(q), w = h && !X.life && inner() ? null : h && wallHit(q, X.lvl, () => true); if (!h || (w && w.t < h.t - 3) || (h.it.p === 'stairs')) return false; h.it.hide = 1; X.grab = { it: h.it, id: 'i:' + h.it.p }; X.rot = h.it.r || 0; draw(); hover(i, r); snd.tap(); o.pulse(i, .3, 30); say('Let go where you want it.', true); return true; }
     const t = aim(q); if (!t) return false; const D = X.tool !== 'erase' && info(X.m, X.tool); if (!t.ok && !t.del) { apply(t); return inXR(); }
@@ -226,7 +228,7 @@ export function createBuild(o) {
     if (X.busy) return; const P = X.p; X.msg = ''; X.good = false; cancel(); gKey = '-';
     if (id[0] === 'c') { X.cat = +id.slice(1); X.page = 'cat'; X.tool = null; }
     else if (id[0] === 'e') { const k = id.slice(1); if (k !== X.env) moveTo(k, X.near); return; }
-    else if (id[0] === 'p') { const t = id.slice(1); X.tool = X.tool === t ? null : t; if (X.tool && info(X.m, t).kind === 'roof') { if (!P.cells(0).length) X.msg = 'Build something to cover first.'; else { change(() => setRoof(t.slice(2))); snd.hit(); } } }
+    else if (id[0] === 'p') { const t = id.slice(1); X.tool = X.tool === t ? null : t; if (X.tool && info(X.m, t).kind === 'roof') { if (!P.cells(0).length) X.msg = 'Build something to cover first.'; else { change(() => setRoof(t.slice(2))); matter(); snd.hit(); } } }
     else switch (id.slice(2)) {
       case 'go': X.page = 'main'; break; case 'new0': case 'new1': case 'new2': X.want = +id.slice(-1); if (used(P.d)) { X.page = 'sure'; break; } // falls through
       case 'yes': X.hist = []; X.p = X.want ? example(X.m, X.want === 2 ? 9 : 1).p : new Plan(X.m); X.lvl = 0; X.tool = null; X.page = X.want === 2 ? 'main' : 'cat'; X.cat = X.want === 1 ? 2 : 0; if (X.want === 0) X.tool = 'c'; keep(); break;

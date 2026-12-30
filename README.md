@@ -34,6 +34,12 @@ Pipes, wires and ducts connect on their own once a source is placed. **Inspect**
 
 **Location** moves the lot to a suburb, city, country, desert, beach or mountain setting, each with its own neighboring buildings and a note on how that place affects construction. Neighbors can be turned off. On a screen, neighbors that block the view of the lot are hidden until the camera moves.
 
+## Job sites and sound
+
+Residential lessons take place on a neighborhood street, next to a house that is being framed. Commercial lessons take place downtown, next to a steel frame and a working tower crane.
+
+Each category has its own background music and job site ambience. Placing a piece sounds like its material: wood, metal, masonry, wet concrete, glass and so on. **Sound**, in the main menu, sets the music and the effects to off, low, medium or high. All of it is generated in the browser, so there are no audio files.
+
 ## Graphics
 
 Surfaces use generated color, relief and roughness textures. A cloud sky lights the scene and reflects in glass, and buildings, trees and grass cast or catch real shadows. Computers also get ambient shading, bloom and film-style color. Headsets and phones skip that last step to keep the frame rate up.
@@ -55,7 +61,9 @@ Surfaces use generated color, relief and roughness textures. A cloud sky lights 
 - `src/places.js`: build mode locations, neighboring buildings, streets and scenery
 - `src/gfx.js`: surface textures, sky, lighting, computer-only film effects and the graphics setting
 - `src/nature.js`: trees, bushes and grass
-- `src/world.js`: materials and surroundings
+- `src/jobsite.js`: the residential and commercial lesson surroundings
+- `src/audio.js`: music, ambience and sound effects
+- `src/world.js`: materials and the practice slab
 - `src/main.js`: controls, sign and movement
 
 `npm install`, then `node build.mjs` writes `index.html`, a single self-contained file.
@@ -66,6 +74,7 @@ Surfaces use generated color, relief and roughness textures. A cloud sky lights 
 - `node test/play.cjs xr plumbing`: the same in an emulated Quest 3
 - `bash test/all.sh`: every lesson in both modes, plus walking and height
 - `node test/build.cjs flat 0`: build mode, `flat` or `xr`, `0` for residential or `1` for commercial
+- `node test/audio.cjs`: sound levels, the Sound menu, and the right tune for each category
 - `node test/walk.cjs`: walking, turning and floor height
 
 This is a learning aid, not safety training. Plans and local code decide real sizes, spacing and fastening.
